@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../core/app_state.dart';
+import '../core/epg_cache.dart';
 import '../core/launcher.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
@@ -118,53 +119,19 @@ class _LiveScreenState extends State<LiveScreen> {
                 controller: _scroll,
                 keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                 padding: EdgeInsets.fromLTRB(wide ? 16 : 12, 8, wide ? 16 : 12, 40),
-                itemExtent: 74,
+                itemExtent: 86,
                 itemCount: list.length,
                 itemBuilder: (_, i) {
                   final c = list[i];
-                  final fav = AppState.I.isFav('live:${c.id}');
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: Focusable(
-                      focusScale: 1.02,
-                      radius: 8,
-                      autofocus: wide && i == 0 && selected != '__all',
-                      onFocus: (f) {
-                        if (f) _onFocusChannel(c);
-                      },
-                      onTap: () => Launcher.playChannels(context, list, i),
-                      onLongPress: () => Menus.channel(context, list, i),
-                      child: Container(
-                        color: C.surface,
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        child: Row(
-                          children: [
-                            SizedBox(
-                              width: 40,
-                              child: Text(
-                                c.num > 0 ? '${c.num}' : '',
-                                style: const TextStyle(color: C.muted, fontWeight: FontWeight.w600),
-                              ),
-                            ),
-                            Container(
-                              width: 72,
-                              height: 44,
-                              padding: const EdgeInsets.all(4),
-                              decoration: BoxDecoration(color: C.surface2, borderRadius: BorderRadius.circular(6)),
-                              child: NetImage(c.logo, fit: BoxFit.contain, label: c.name, cacheWidth: 160),
-                            ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Text(c.name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontWeight: FontWeight.w600)),
-                            ),
-                            if (fav) const Icon(Icons.star_rounded, color: Colors.amber, size: 20),
-                          ],
-                        ),
-                      ),
-                    ),
+                  return _ChannelRow(
+                    channel: c,
+                    fav: AppState.I.isFav('live:${c.id}'),
+                    autofocus: wide && i == 0 && selected != '__all',
+                    onFocus: (f) {
+                      if (f) _onFocusChannel(c);
+                    },
+                    onTap: () => Launcher.playChannels(context, list, i),
+                    onLongPress: () => Menus.channel(context, list, i),
                   );
                 },
               );
@@ -361,6 +328,120 @@ class _InfoPanel extends StatelessWidget {
                 );
               },
             ),
+    );
+  }
+}
+
+/// Ligne de chaîne : logo sur tuile, nom, programme en cours + avancement.
+class _ChannelRow extends StatelessWidget {
+  final LiveChannel channel;
+  final bool fav;
+  final bool autofocus;
+  final ValueChanged<bool> onFocus;
+  final VoidCallback onTap;
+  final VoidCallback onLongPress;
+
+  const _ChannelRow({
+    required this.channel,
+    required this.fav,
+    required this.autofocus,
+    required this.onFocus,
+    required this.onTap,
+    required this.onLongPress,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = channel;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Focusable(
+        focusScale: 1.02,
+        radius: 14,
+        autofocus: autofocus,
+        onFocus: onFocus,
+        onTap: onTap,
+        onLongPress: onLongPress,
+        child: Container(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(colors: [Color(0xFF181824), Color(0xFF111119)]),
+          ),
+          padding: const EdgeInsets.fromLTRB(8, 8, 14, 8),
+          child: Row(
+            children: [
+              Container(
+                width: 96,
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFF2A2A3D), Color(0xFF1B1B28)],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                child: NetImage(c.logo, fit: BoxFit.contain, label: c.name, cacheWidth: 200),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        if (c.num > 0)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: Text('${c.num}',
+                                style: const TextStyle(color: C.muted, fontWeight: FontWeight.w700, fontSize: 13)),
+                          ),
+                        Expanded(
+                          child: Text(c.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                        ),
+                        if (fav) const Icon(Icons.star_rounded, color: Color(0xFFFBBF24), size: 18),
+                      ],
+                    ),
+                    const SizedBox(height: 5),
+                    ValueListenableBuilder<List<EpgEntry>?>(
+                      valueListenable: EpgCache.I.listen(c.id),
+                      builder: (_, epg, __) {
+                        final now = epg?.where((e) => e.isNow).firstOrNull;
+                        if (now == null) {
+                          return Text(epg == null ? ' ' : 'Pas de programme',
+                              style: const TextStyle(color: Color(0xFF6E6E80), fontSize: 12.5));
+                        }
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(now.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(color: Color(0xFFB4B4C4), fontSize: 12.5)),
+                            const SizedBox(height: 5),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(2),
+                              child: LinearProgressIndicator(
+                                value: now.progress,
+                                minHeight: 2.5,
+                                color: C.accent2,
+                                backgroundColor: Colors.white12,
+                              ),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

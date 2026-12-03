@@ -22,6 +22,13 @@ class _HomeScreenState extends State<HomeScreen> {
   List<MapEntry<XCategory, List<Movie>>> movieRows = [];
   List<MapEntry<XCategory, List<Series>>> seriesRows = [];
   List<Object> heroes = [];
+  final _spot = ValueNotifier<_Spot?>(null);
+
+  @override
+  void dispose() {
+    _spot.dispose();
+    super.dispose();
+  }
   int _version = -1;
 
   void _compute() {
@@ -64,11 +71,11 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final s = AppState.I;
-    final pw = posterWidth(context);
-    final posterH = pw * 1.5 + 64;
     final wide = isWide(context);
-    final wideW = wide ? 290.0 : 230.0;
-    final wideH = wideW * 9 / 16 + 64;
+    final pw = wide ? 122.0 : posterWidth(context);
+    final posterH = pw * 1.5 + 64;
+    final wideW = wide ? 268.0 : 236.0;
+    final wideH = wideW * 9 / 16 + 22;
 
     return ListenableBuilder(
       listenable: s,
@@ -81,14 +88,19 @@ class _HomeScreenState extends State<HomeScreen> {
         final recentCh = s.recentChannels.map((id) => s.channelById[id]).whereType<LiveChannel>().toList();
         final channelRow = favChannels.isNotEmpty ? favChannels : recentCh;
 
-        Widget moviePoster(Movie m) => PosterCard(
+        ValueChanged<bool>? spotOn(_Spot Function() make) =>
+            wide ? (f) { if (f) _spot.value = make(); } : null;
+
+        Widget moviePoster(Movie m, {bool autofocus = false}) => PosterCard(
               width: pw,
+              autofocus: autofocus,
               title: m.name,
               image: m.poster,
               badge: m.rating > 0 ? '★ ${m.rating.toStringAsFixed(1)}' : '',
               watched: s.isWatched('movie:${m.id}'),
               onTap: () => Menus.openMovie(context, m),
               onLongPress: () => Menus.movie(context, m),
+              onFocus: spotOn(() => _Spot.movie(m)),
             );
         Widget seriesPoster(Series x) => PosterCard(
               width: pw,
@@ -96,13 +108,10 @@ class _HomeScreenState extends State<HomeScreen> {
               image: x.poster,
               onTap: () => Menus.openSeries(context, x),
               onLongPress: () => Menus.series(context, x),
+              onFocus: spotOn(() => _Spot.series(x)),
             );
 
-        return ListView(
-          padding: EdgeInsets.only(bottom: wide ? 40 : 24),
-          children: [
-            if (heroes.isNotEmpty) _HeroCarousel(items: heroes),
-            if (heroes.isEmpty) SizedBox(height: wide ? 30 : MediaQuery.paddingOf(context).top + 64),
+        final rails = <Widget>[
             Rail(
               title: 'Continuer à regarder',
               actionLabel: 'Gérer',
@@ -116,6 +125,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 final dur = math.max(1, asInt(e.value['dur']));
                 return WideCard(
                   width: wideW,
+                  autofocus: wide && i == 0,
+                  onFocus: spotOn(() => _Spot.resume(e.value)),
                   title: asStr(e.value['title']),
                   subtitle: asStr(e.value['sub']).isNotEmpty
                       ? asStr(e.value['sub'])
@@ -132,9 +143,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 title: favChannels.isNotEmpty ? 'Mes chaînes' : 'Chaînes récentes',
                 count: channelRow.length,
                 itemWidth: 160,
-                height: 160 * 9 / 16 + 60,
+                height: 160 * 9 / 16 + 22,
                 builder: (_, i) => WideCard(
                   width: 160,
+                  onFocus: spotOn(() => _Spot.channel(channelRow[i])),
                   title: channelRow[i].name,
                   image: channelRow[i].logo,
                   fit: BoxFit.contain,
@@ -156,7 +168,7 @@ class _HomeScreenState extends State<HomeScreen> {
               count: recentMovies.length,
               itemWidth: pw,
               height: posterH,
-              builder: (_, i) => moviePoster(recentMovies[i]),
+              builder: (_, i) => moviePoster(recentMovies[i], autofocus: wide && cont.isEmpty && i == 0),
             ),
             Rail(
               title: 'Séries mises à jour',
@@ -181,7 +193,256 @@ class _HomeScreenState extends State<HomeScreen> {
                 height: posterH,
                 builder: (_, i) => seriesPoster(row.value[i]),
               ),
+        ];
+
+        if (wide) {
+          if (_spot.value == null && heroes.isNotEmpty) {
+            final h = heroes.first;
+            _spot.value = h is Movie ? _Spot.movie(h) : _Spot.series(h as Series);
+          }
+          return Stack(
+            children: [
+              Positioned.fill(child: _SpotBackground(spot: _spot)),
+              Column(
+                children: [
+                  SizedBox(height: math.max(200, MediaQuery.sizeOf(context).height * 0.42), child: _SpotInfo(spot: _spot)),
+                  Expanded(
+                    child: ShaderMask(
+                      // Les rangées s'estompent en haut sous la fiche
+                      shaderCallback: (r) => const LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Color(0x00FFFFFF), Color(0xFFFFFFFF)],
+                        stops: [0, 0.06],
+                      ).createShader(r),
+                      blendMode: BlendMode.dstIn,
+                      child: ListView(padding: const EdgeInsets.only(bottom: 40), children: rails),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          );
+        }
+
+        return ListView(
+          padding: const EdgeInsets.only(bottom: 24),
+          children: [
+            if (heroes.isNotEmpty) _HeroCarousel(items: heroes),
+            if (heroes.isEmpty) SizedBox(height: MediaQuery.paddingOf(context).top + 64),
+            ...rails,
           ],
+        );
+      },
+    );
+  }
+}
+
+/// Ce qu'affiche la fiche du haut sur TV.
+class _Spot {
+  final String kicker;
+  final String title;
+  final String image;
+  final bool landscape; // image paysage (fond) ou affiche (vignette)
+  final String meta;
+  final String plot;
+  final double? progress;
+
+  const _Spot({
+    required this.kicker,
+    required this.title,
+    required this.image,
+    this.landscape = false,
+    this.meta = '',
+    this.plot = '',
+    this.progress,
+  });
+
+  factory _Spot.movie(Movie m) => _Spot(
+        kicker: 'FILM',
+        title: m.name,
+        image: m.poster,
+        meta: [if (m.rating > 0) '★ ${m.rating.toStringAsFixed(1)}', if (AppState.I.isWatched('movie:${m.id}')) '✓ Vu']
+            .join('   '),
+      );
+
+  factory _Spot.series(Series x) => _Spot(
+        kicker: 'SÉRIE',
+        title: x.name,
+        image: x.backdrop.isNotEmpty ? x.backdrop : x.poster,
+        landscape: x.backdrop.isNotEmpty,
+        meta: [if (x.rating > 0) '★ ${x.rating.toStringAsFixed(1)}', if (x.year.isNotEmpty) x.year, if (x.genre.isNotEmpty) x.genre]
+            .join('   ·   '),
+        plot: x.plot,
+      );
+
+  factory _Spot.resume(Map<String, dynamic> m) {
+    final pos = asInt(m['pos']);
+    final dur = math.max(1, asInt(m['dur']));
+    return _Spot(
+      kicker: 'REPRENDRE',
+      title: asStr(m['title']),
+      image: asStr(m['image']),
+      landscape: true,
+      meta: [if (asStr(m['sub']).isNotEmpty) asStr(m['sub']), 'Reste ${fmtDuration(Duration(seconds: math.max(0, dur - pos)))}']
+          .join('   ·   '),
+      progress: pos / dur,
+    );
+  }
+
+  factory _Spot.channel(LiveChannel c) => _Spot(kicker: 'EN DIRECT', title: c.name, image: c.logo, meta: 'Chaîne ${c.num > 0 ? c.num : ''}');
+}
+
+class _SpotBackground extends StatelessWidget {
+  final ValueNotifier<_Spot?> spot;
+  const _SpotBackground({required this.spot});
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<_Spot?>(
+      valueListenable: spot,
+      builder: (context, sp, _) {
+        final size = MediaQuery.sizeOf(context);
+        return AnimatedSwitcher(
+          duration: const Duration(milliseconds: 500),
+          child: sp == null
+              ? const SizedBox.expand()
+              : Stack(
+                  key: ValueKey(sp.title + sp.image),
+                  fit: StackFit.expand,
+                  children: [
+                    // Ambiance colorée de l'image (floue, gratuite)
+                    AmbientBackground(image: sp.image, opacity: 0.38),
+                    if (sp.landscape)
+                      Positioned(
+                        right: 0,
+                        top: 0,
+                        width: size.width * 0.66,
+                        height: size.height * 0.62,
+                        child: NetImage(sp.image, label: sp.title, cacheWidth: 1280, alignment: Alignment.topCenter),
+                      )
+                    else if (sp.image.isNotEmpty && sp.kicker != 'EN DIRECT')
+                      Positioned(
+                        right: 48,
+                        top: 26,
+                        height: size.height * 0.42 - 40,
+                        child: AspectRatio(
+                          aspectRatio: 2 / 3,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(14),
+                              boxShadow: const [BoxShadow(color: Color(0xAA000000), blurRadius: 30, offset: Offset(0, 14))],
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: NetImage(sp.image, label: sp.title, cacheWidth: 400),
+                          ),
+                        ),
+                      )
+                    else if (sp.image.isNotEmpty)
+                      Positioned(
+                        right: 60,
+                        top: 40,
+                        width: 220,
+                        height: 124,
+                        child: NetImage(sp.image, label: sp.title, fit: BoxFit.contain, cacheWidth: 400),
+                      ),
+                    const DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [C.bg, Color(0xF208080E), Color(0x6608080E), Color(0x0008080E)],
+                          stops: [0, 0.32, 0.6, 0.85],
+                        ),
+                      ),
+                    ),
+                    const DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [Color(0x0008080E), Color(0xE608080E), C.bg],
+                          stops: [0.3, 0.6, 0.8],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+        );
+      },
+    );
+  }
+}
+
+class _SpotInfo extends StatelessWidget {
+  final ValueNotifier<_Spot?> spot;
+  const _SpotInfo({required this.spot});
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<_Spot?>(
+      valueListenable: spot,
+      builder: (context, sp, _) {
+        if (sp == null) return const SizedBox.shrink();
+        final w = MediaQuery.sizeOf(context).width;
+        return AnimatedSwitcher(
+          duration: const Duration(milliseconds: 300),
+          transitionBuilder: (child, a) => FadeTransition(
+            opacity: a,
+            child: SlideTransition(
+              position: Tween(begin: const Offset(0, 0.04), end: Offset.zero).animate(a),
+              child: child,
+            ),
+          ),
+          child: Align(
+            key: ValueKey(sp.title + sp.kicker),
+            alignment: Alignment.bottomLeft,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(34, 20, 20, 10),
+              child: SizedBox(
+                width: math.min(560, w * 0.5),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(sp.kicker,
+                        style: const TextStyle(
+                            color: C.accent2, fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 2.2)),
+                    const SizedBox(height: 6),
+                    Text(
+                      sp.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w900, height: 1.05, letterSpacing: -0.8),
+                    ),
+                    if (sp.meta.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Text(sp.meta,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Color(0xFFD5D5E0), fontWeight: FontWeight.w600, fontSize: 13.5)),
+                    ],
+                    if (sp.progress != null) ...[
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        width: 240,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(2),
+                          child: LinearProgressIndicator(
+                            value: sp.progress, minHeight: 3, color: C.accent, backgroundColor: Colors.white24),
+                        ),
+                      ),
+                    ],
+                    if (sp.plot.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      Text(sp.plot,
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Color(0xFFA9A9B8), fontSize: 13.5, height: 1.4)),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
         );
       },
     );

@@ -28,21 +28,31 @@ class _Header extends StatelessWidget {
         children: [
           AspectRatio(
             aspectRatio: 16 / 10,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                NetImage(image.isNotEmpty ? image : poster, label: title, cacheWidth: 900),
-                const DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [Color(0x99000000), Color(0x00000000), Color(0x0008080E), C.bg],
-                      stops: [0, 0.3, 0.7, 1],
+            child: ShaderMask(
+              // L'image se fond dans le fond d'ambiance
+              shaderCallback: (r) => const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Colors.white, Colors.white, Color(0x00FFFFFF)],
+                stops: [0, 0.55, 1],
+              ).createShader(r),
+              blendMode: BlendMode.dstIn,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  NetImage(image.isNotEmpty ? image : poster, label: title, cacheWidth: 900),
+                  const DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Color(0x99000000), Color(0x00000000)],
+                        stops: [0, 0.35],
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
           Padding(
@@ -106,6 +116,36 @@ class _Header extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Fond aux couleurs de l'affiche (image minuscule étirée = flou sans coût).
+class _Ambient extends StatelessWidget {
+  final String image;
+  const _Ambient({required this.image});
+
+  @override
+  Widget build(BuildContext context) {
+    return Positioned.fill(
+      child: IgnorePointer(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            AmbientBackground(image: image, opacity: 0.42),
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0x6608080E), Color(0xD908080E), C.bg],
+                  stops: [0, 0.45, 0.85],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -234,6 +274,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
           final rating = (i?.rating ?? 0) > 0 ? i!.rating : m.rating;
           return Stack(
             children: [
+              _Ambient(image: (i?.poster.isNotEmpty ?? false) ? i!.poster : m.poster),
               SingleChildScrollView(
                 child: _Header(
                   image: i?.backdrop ?? '',
@@ -422,6 +463,7 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
 
           return Stack(
             children: [
+              _Ambient(image: s.poster.isNotEmpty ? s.poster : s.backdrop),
               CustomScrollView(
                 slivers: [
                   SliverToBoxAdapter(
@@ -566,7 +608,7 @@ class _EpisodeRow extends StatelessWidget {
         onLongPress: onMenu,
         focusScale: 1.02,
         child: Container(
-          color: C.surface,
+          color: Colors.white.withValues(alpha: 0.05),
           padding: const EdgeInsets.all(10),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,

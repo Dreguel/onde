@@ -100,11 +100,17 @@ class _ShellState extends State<Shell> {
           final s = AppState.I;
           final body = _body(s);
           if (wide) {
+            // TV : menu compact (icônes) posé par-dessus le contenu, qui s'ouvre au focus
             return Scaffold(
-              body: Row(
+              body: Stack(
                 children: [
-                  _SideNav(selected: tab, onSelect: (i) => setState(() => tab = i)),
-                  Expanded(child: body),
+                  Padding(padding: const EdgeInsets.only(left: _SideNav.collapsed), child: body),
+                  Positioned(
+                    left: 0,
+                    top: 0,
+                    bottom: 0,
+                    child: _SideNav(selected: tab, onSelect: (i) => setState(() => tab = i)),
+                  ),
                 ],
               ),
             );
@@ -176,102 +182,175 @@ class _ShellState extends State<Shell> {
   }
 }
 
-/// Menu latéral pour la TV (télécommande).
-class _SideNav extends StatelessWidget {
+/// Menu latéral pour la TV : colonne d'icônes qui s'élargit quand on y navigue.
+class _SideNav extends StatefulWidget {
+  static const double collapsed = 76;
+  static const double expanded = 230;
+
   final int selected;
   final ValueChanged<int> onSelect;
   const _SideNav({required this.selected, required this.onSelect});
 
   @override
+  State<_SideNav> createState() => _SideNavState();
+}
+
+class _SideNavState extends State<_SideNav> {
+  bool open = false;
+
+  Widget _row({required Widget leading, required Widget label, bool selected = false}) {
+    return SizedBox(
+      height: 46,
+      child: Row(
+        children: [
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 220),
+            width: 3,
+            height: selected ? 22 : 0,
+            decoration: BoxDecoration(color: C.accent, borderRadius: BorderRadius.circular(2)),
+          ),
+          SizedBox(width: _SideNav.collapsed - 3, child: Center(child: leading)),
+          Expanded(
+            child: AnimatedOpacity(
+              opacity: open ? 1 : 0,
+              duration: const Duration(milliseconds: 180),
+              child: label,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 180,
-      color: C.surface,
-      child: SafeArea(
-        right: false,
-        child: FocusTraversalGroup(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Padding(
-                padding: EdgeInsets.fromLTRB(18, 22, 12, 14),
-                child: BrandLogo(size: 26),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(10, 0, 10, 12),
-                child: Focusable(
-                  onTap: AppState.I.askProfile,
-                  radius: 10,
-                  focusScale: 1.03,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                    child: Row(
-                      children: [
-                        ProfileAvatar(profile: AppState.I.profile, size: 30),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(AppState.I.profile.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontWeight: FontWeight.w600)),
-                        ),
-                        const Icon(Icons.swap_horiz_rounded, size: 18, color: C.muted),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              for (var i = 0; i < _items.length; i++)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-                  child: Focusable(
-                    autofocus: i == selected,
-                    radius: 10,
-                    focusScale: 1.03,
-                    onTap: () => onSelect(i),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 250),
-                      curve: Curves.easeOut,
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-                      decoration: BoxDecoration(
-                        gradient: i == selected
-                            ? LinearGradient(colors: [C.accent.withValues(alpha: 0.35), C.accent.withValues(alpha: 0.08)])
-                            : null,
+    final s = AppState.I;
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onFocusChange: (f) => setState(() => open = f),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+        width: open ? _SideNav.expanded : _SideNav.collapsed,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: open
+                ? const [Color(0xF708080E), Color(0xE608080E)]
+                : const [Color(0xFF0B0B13), Color(0xFF0B0B13)],
+          ),
+          boxShadow: open ? const [BoxShadow(color: Color(0xCC000000), blurRadius: 60, spreadRadius: 20)] : const [],
+        ),
+        child: ClipRect(
+          child: OverflowBox(
+            alignment: Alignment.centerLeft,
+            minWidth: _SideNav.expanded,
+            maxWidth: _SideNav.expanded,
+            child: SafeArea(
+              right: false,
+              child: FocusTraversalGroup(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SizedBox(height: 22),
+                    _row(
+                      leading: const BrandLogo(size: 30, withText: false),
+                      label: ShaderMask(
+                        shaderCallback: (r) =>
+                            const LinearGradient(colors: [C.accent2, C.accent, C.pink]).createShader(r),
+                        child: const Text('UTOPIA',
+                            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, letterSpacing: 2.5, color: Colors.white)),
                       ),
-                      child: Row(
-                        children: [
-                          Icon(i == selected ? _items[i].iconOn : _items[i].icon,
-                              color: i == selected ? Colors.white : C.muted),
-                          const SizedBox(width: 14),
-                          Flexible(
-                            child: Text(
+                    ),
+                    const SizedBox(height: 18),
+                    Focusable(
+                      key: const ValueKey('nav-profile'),
+                      onTap: s.askProfile,
+                      radius: 12,
+                      focusScale: 1.0,
+                      showBorder: false,
+                      child: _row(
+                        leading: ProfileAvatar(profile: s.profile, size: 30),
+                        label: Text(s.profile.name,
+                            maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    for (var i = 0; i < _items.length; i++)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 2),
+                        child: _NavButton(
+                          key: ValueKey('nav-$i'),
+                          onTap: () => widget.onSelect(i),
+                          child: _row(
+                            selected: i == widget.selected,
+                            leading: Icon(i == widget.selected ? _items[i].iconOn : _items[i].icon,
+                                size: 25, color: i == widget.selected ? Colors.white : C.muted),
+                            label: Text(
                               _items[i].label,
-                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                fontWeight: FontWeight.w600,
-                                color: i == selected ? Colors.white : C.muted,
+                                fontSize: 16,
+                                fontWeight: i == widget.selected ? FontWeight.w800 : FontWeight.w500,
+                                color: i == widget.selected ? Colors.white : const Color(0xFFC9C9D6),
                               ),
                             ),
                           ),
-                        ],
+                        ),
                       ),
-                    ),
-                  ),
+                    const Spacer(),
+                    if (s.refreshing)
+                      _row(
+                        leading: const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                        label: const Text('Mise à jour…', style: TextStyle(color: C.muted, fontSize: 12)),
+                      ),
+                    const SizedBox(height: 16),
+                  ],
                 ),
-              const Spacer(),
-              if (AppState.I.refreshing)
-                const Padding(
-                  padding: EdgeInsets.all(18),
-                  child: Row(
-                    children: [
-                      SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
-                      SizedBox(width: 10),
-                      Text('Mise à jour…', style: TextStyle(color: C.muted, fontSize: 12)),
-                    ],
-                  ),
-                ),
-            ],
+              ),
+            ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Élément du menu : surlignage doux au focus (pas de zoom dans une liste verticale).
+class _NavButton extends StatefulWidget {
+  final Widget child;
+  final VoidCallback onTap;
+  final bool autofocus;
+  const _NavButton({super.key, required this.child, required this.onTap, this.autofocus = false});
+
+  @override
+  State<_NavButton> createState() => _NavButtonState();
+}
+
+class _NavButtonState extends State<_NavButton> {
+  bool focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return FocusableActionDetector(
+      autofocus: widget.autofocus,
+      onFocusChange: (f) => setState(() => focused = f),
+      actions: {
+        ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) {
+          widget.onTap();
+          return null;
+        }),
+      },
+      child: GestureDetector(
+        onTap: widget.onTap,
+        behavior: HitTestBehavior.opaque,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          margin: const EdgeInsets.only(right: 14),
+          decoration: BoxDecoration(
+            color: focused ? Colors.white.withValues(alpha: 0.14) : Colors.transparent,
+            borderRadius: const BorderRadius.horizontal(right: Radius.circular(12)),
+          ),
+          child: widget.child,
         ),
       ),
     );

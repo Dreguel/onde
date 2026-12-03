@@ -155,21 +155,32 @@ class CastDiscovery {
       await Native.multicast(true);
       socket = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
       final seen = <String>{};
+      var responses = 0;
+      var tvs = 0;
       final locRe = RegExp(r'^location:\s*(\S+)', caseSensitive: false, multiLine: true);
       socket.listen((ev) {
         if (ev != RawSocketEvent.read) return;
         final d = socket?.receive();
         if (d == null) return;
+        responses++;
         final text = utf8.decode(d.data, allowMalformed: true);
         final loc = locRe.firstMatch(text)?.group(1);
         if (loc != null && seen.add(loc)) {
           _describe(loc).then((t) {
-            if (t != null) add(t);
+            if (t != null) {
+              tvs++;
+              add(t);
+            }
           });
         }
       });
       final group = InternetAddress('239.255.255.250');
-      for (final st in ['urn:schemas-upnp-org:device:MediaRenderer:1', 'urn:schemas-upnp-org:service:AVTransport:1']) {
+      // MediaRenderer = TV DLNA ; ssdp:all pour les TV (Samsung notamment) qui ne répondent qu'à la recherche générale
+      for (final st in [
+        'urn:schemas-upnp-org:device:MediaRenderer:1',
+        'urn:schemas-upnp-org:service:AVTransport:1',
+        'ssdp:all',
+      ]) {
         final msg = utf8.encode('M-SEARCH * HTTP/1.1\r\n'
             'HOST: 239.255.255.250:1900\r\n'
             'MAN: "ssdp:discover"\r\n'
@@ -180,7 +191,9 @@ class CastDiscovery {
           await Future.delayed(const Duration(milliseconds: 400));
         }
       }
-      await Future.delayed(duration - const Duration(seconds: 2));
+      await Future.delayed(duration - const Duration(seconds: 3));
+      ErrorLog.add('ℹ︎ Cast DLNA : $responses réponse(s) réseau, ${seen.length} appareil(s) UPnP, $tvs TV compatible(s)',
+          null, where: 'cast');
     } catch (e, st) {
       ErrorLog.add(e, st, where: 'cast/dlna');
     } finally {

@@ -186,43 +186,81 @@ class NetImage extends StatelessWidget {
   /// Tests automatiques : pas de réseau, on affiche le visuel de remplacement.
   static bool offline = false;
 
+  /// Tests / captures d'écran : fournit des images locales à la place du réseau.
+  static ImageProvider Function(String url)? resolver;
+
   final String url;
   final BoxFit fit;
   final String label;
   final int? cacheWidth;
+  final Alignment alignment;
 
-  const NetImage(this.url, {super.key, this.fit = BoxFit.cover, this.label = '', this.cacheWidth});
+  const NetImage(this.url,
+      {super.key, this.fit = BoxFit.cover, this.label = '', this.cacheWidth, this.alignment = Alignment.center});
+
+  static const _placeholderColors = [
+    [Color(0xFF2A1F4D), Color(0xFF15151F)],
+    [Color(0xFF123C3A), Color(0xFF111418)],
+    [Color(0xFF3D1730), Color(0xFF141018)],
+    [Color(0xFF1C2E52), Color(0xFF10131B)],
+    [Color(0xFF3B2A12), Color(0xFF15120F)],
+  ];
 
   Widget _placeholder() {
-    final initials = label.trim().isEmpty
-        ? ''
-        : label.trim().split(RegExp(r'\s+')).take(2).map((w) => w.isEmpty ? '' : w[0].toUpperCase()).join();
+    final words = label.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty && w.length > 1).toList();
+    final initials = words.take(2).map((w) => w[0].toUpperCase()).join();
+    final colors = _placeholderColors[label.hashCode.abs() % _placeholderColors.length];
     return Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          colors: [C.surface2, C.surface],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(colors: colors, begin: Alignment.topLeft, end: Alignment.bottomRight),
       ),
       alignment: Alignment.center,
       padding: const EdgeInsets.all(8),
       child: initials.isEmpty
-          ? const Icon(Icons.movie_outlined, color: C.muted)
-          : Text(initials, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: C.muted)),
+          ? const Icon(Icons.movie_outlined, color: Colors.white24)
+          : Text(initials,
+              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: Colors.white38, letterSpacing: 1)),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final r = resolver;
+    if (r != null && url.isNotEmpty) {
+      return Image(
+        image: r(url),
+        fit: fit,
+        alignment: alignment,
+        errorBuilder: (_, __, ___) => _placeholder(),
+      );
+    }
     if (url.isEmpty || offline) return _placeholder();
     return CachedNetworkImage(
       imageUrl: url,
       fit: fit,
+      alignment: alignment,
       memCacheWidth: cacheWidth,
-      fadeInDuration: const Duration(milliseconds: 200),
-      placeholder: (_, __) => Container(color: C.surface),
+      fadeInDuration: const Duration(milliseconds: 250),
+      placeholder: (_, __) => _placeholder(),
       errorWidget: (_, __, ___) => _placeholder(),
+    );
+  }
+}
+
+/// Fond d'ambiance : une image minuscule étirée = flou gratuit (aucun calcul GPU, parfait pour Fire TV).
+class AmbientBackground extends StatelessWidget {
+  final String image;
+  final double opacity;
+  const AmbientBackground({super.key, required this.image, this.opacity = 0.45});
+
+  @override
+  Widget build(BuildContext context) {
+    if (image.isEmpty) return const SizedBox.shrink();
+    return IgnorePointer(
+      child: Opacity(
+        opacity: opacity,
+        child: NetImage(image, cacheWidth: 48, fit: BoxFit.cover),
+      ),
     );
   }
 }
@@ -241,7 +279,27 @@ class SectionTitle extends StatelessWidget {
       );
 }
 
-double posterWidth(BuildContext context) => isWide(context) ? 140 : 112;
+double posterWidth(BuildContext context) => isWide(context) ? 136 : 112;
+
+/// Petit badge en « verre » posé sur une image.
+class GlassBadge extends StatelessWidget {
+  final Widget child;
+  const GlassBadge({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+        decoration: BoxDecoration(
+          color: const Color(0xB3101018),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: Colors.white12),
+        ),
+        child: DefaultTextStyle.merge(
+          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white),
+          child: child,
+        ),
+      );
+}
 
 class PosterCard extends StatelessWidget {
   final String title;
@@ -253,6 +311,7 @@ class PosterCard extends StatelessWidget {
   final String badge;
   final VoidCallback? onLongPress;
   final bool watched;
+  final ValueChanged<bool>? onFocus;
 
   const PosterCard({
     super.key,
@@ -265,6 +324,7 @@ class PosterCard extends StatelessWidget {
     this.badge = '',
     this.onLongPress,
     this.watched = false,
+    this.onFocus,
   });
 
   @override
@@ -275,68 +335,71 @@ class PosterCard extends StatelessWidget {
       onTap: onTap,
       onLongPress: onLongPress,
       child: SizedBox(
-      width: width,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Focusable(
-            onTap: onTap,
-            onLongPress: onLongPress,
-            autofocus: autofocus,
-            child: AspectRatio(
-              aspectRatio: 2 / 3,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  NetImage(image, label: title, cacheWidth: 360),
-                  if (badge.isNotEmpty)
-                    Positioned(
-                      top: 6,
-                      right: 6,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(color: Colors.black87, borderRadius: BorderRadius.circular(6)),
-                        child: Text(badge, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
-                      ),
-                    ),
-                  if (progress != null && progress! > 0)
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      child: LinearProgressIndicator(
-                        value: progress,
-                        minHeight: 4,
-                        backgroundColor: Colors.black54,
-                        color: C.accent,
-                      ),
-                    ),
-                  if (watched)
-                    const Positioned(
-                      left: 6,
-                      top: 6,
-                      child: CircleAvatar(
-                        radius: 11,
-                        backgroundColor: Colors.black87,
-                        child: Icon(Icons.check_rounded, size: 15, color: C.accent2),
-                      ),
-                    ),
-                ],
+        width: width,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Focusable(
+              onTap: onTap,
+              onLongPress: onLongPress,
+              onFocus: onFocus,
+              autofocus: autofocus,
+              radius: 12,
+              child: AspectRatio(
+                aspectRatio: 2 / 3,
+                child: DecoratedBox(
+                  position: DecorationPosition.foreground,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
+                  ),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      NetImage(image, label: title, cacheWidth: 360),
+                      if (badge.isNotEmpty)
+                        Positioned(top: 7, right: 7, child: GlassBadge(child: Text(badge))),
+                      if (watched)
+                        const Positioned(
+                          left: 7,
+                          top: 7,
+                          child: GlassBadge(child: Icon(Icons.check_rounded, size: 13, color: C.accent2)),
+                        ),
+                      if (progress != null && progress! > 0)
+                        Positioned(
+                          left: 8,
+                          right: 8,
+                          bottom: 8,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(2),
+                            child: LinearProgressIndicator(
+                              value: progress,
+                              minHeight: 3,
+                              backgroundColor: Colors.white24,
+                              color: C.accent,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 6),
-          Flexible(
-            child: Text(title,
-                maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, color: C.muted)),
-          ),
-        ],
-      ),
+            const SizedBox(height: 7),
+            Flexible(
+              child: Text(title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12.5, color: Color(0xFFB8B8C6), fontWeight: FontWeight.w500, height: 1.25)),
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
+/// Vignette 16:9 (Continuer à regarder, chaînes) : titre posé sur l'image.
 class WideCard extends StatelessWidget {
   final String title;
   final String subtitle;
@@ -346,6 +409,9 @@ class WideCard extends StatelessWidget {
   final double width;
   final BoxFit fit;
   final VoidCallback? onLongPress;
+  final ValueChanged<bool>? onFocus;
+  final bool showPlay;
+  final bool autofocus;
 
   const WideCard({
     super.key,
@@ -357,60 +423,104 @@ class WideCard extends StatelessWidget {
     this.progress,
     this.fit = BoxFit.cover,
     this.onLongPress,
+    this.onFocus,
+    this.showPlay = true,
+    this.autofocus = false,
   });
 
   @override
   Widget build(BuildContext context) {
+    final logo = fit == BoxFit.contain;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       onLongPress: onLongPress,
       child: SizedBox(
-      width: width,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Focusable(
-            onTap: onTap,
-            onLongPress: onLongPress,
-            child: AspectRatio(
-              aspectRatio: 16 / 9,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Container(color: C.surface2, child: NetImage(image, label: title, fit: fit, cacheWidth: 480)),
-                  const DecoratedBox(
-                    decoration: BoxDecoration(
+        width: width,
+        child: Focusable(
+          onTap: onTap,
+          onLongPress: onLongPress,
+          onFocus: onFocus,
+          autofocus: autofocus,
+          radius: 12,
+          child: AspectRatio(
+            aspectRatio: 16 / 9,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (logo)
+                  Container(
+                    decoration: const BoxDecoration(
                       gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [Colors.transparent, Colors.black54],
+                        colors: [Color(0xFF232335), Color(0xFF14141E)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
                       ),
                     ),
+                    padding: const EdgeInsets.fromLTRB(22, 12, 22, 30),
+                    child: NetImage(image, label: title, fit: BoxFit.contain, cacheWidth: 240),
+                  )
+                else
+                  NetImage(image, label: title, fit: fit, cacheWidth: 520),
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Color(0x00000000), Color(0x00000000), Color(0xE6000000)],
+                      stops: [0, 0.4, 1],
+                    ),
                   ),
-                  const Center(child: Icon(Icons.play_circle_fill_rounded, size: 40, color: Colors.white70)),
-                  if (progress != null)
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
+                ),
+                if (showPlay && !logo)
+                  Positioned(
+                    top: 8,
+                    right: 8,
+                    child: Container(
+                      padding: const EdgeInsets.all(5),
+                      decoration: const BoxDecoration(color: Color(0xB3101018), shape: BoxShape.circle),
+                      child: const Icon(Icons.play_arrow_rounded, size: 18),
+                    ),
+                  ),
+                Positioned(
+                  left: 10,
+                  right: 10,
+                  bottom: progress != null ? 13 : 8,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, letterSpacing: -0.1)),
+                      if (subtitle.isNotEmpty)
+                        Text(subtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 11.5, color: Colors.white70)),
+                    ],
+                  ),
+                ),
+                if (progress != null)
+                  Positioned(
+                    left: 10,
+                    right: 10,
+                    bottom: 6,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(2),
                       child: LinearProgressIndicator(
                         value: progress,
-                        minHeight: 4,
-                        backgroundColor: Colors.black54,
+                        minHeight: 3,
+                        backgroundColor: Colors.white24,
                         color: C.accent,
                       ),
                     ),
-                ],
-              ),
+                  ),
+              ],
             ),
           ),
-          const SizedBox(height: 6),
-          Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
-          if (subtitle.isNotEmpty)
-            Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: C.muted)),
-        ],
-      ),
+        ),
       ),
     );
   }
