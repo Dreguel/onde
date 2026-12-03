@@ -231,7 +231,12 @@ class PosterCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
+    // Toute la vignette (image + titre) réagit au doigt
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      onLongPress: onLongPress,
+      child: SizedBox(
       width: width,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -289,6 +294,7 @@ class PosterCard extends StatelessWidget {
           ),
         ],
       ),
+      ),
     );
   }
 }
@@ -317,7 +323,11 @@ class WideCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      onLongPress: onLongPress,
+      child: SizedBox(
       width: width,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -362,6 +372,7 @@ class WideCard extends StatelessWidget {
           if (subtitle.isNotEmpty)
             Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: C.muted)),
         ],
+      ),
       ),
     );
   }
