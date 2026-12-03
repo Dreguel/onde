@@ -123,6 +123,31 @@ def patch_android():
     print("Icônes Android OK")
     patch_main_activity()
 
+    # Certains modules (ex. bonsoir 5) visent une vieille version d'Android :
+    # on force une compileSdk récente pour tous les modules Android.
+    fixes = os.path.join(ROOT, "android", "onde-fixes.gradle")
+    write(fixes, """subprojects { p ->
+    p.plugins.withId("com.android.library") {
+        p.androidComponents.finalizeDsl { ext ->
+            if (ext.compileSdk == null || ext.compileSdk < 36) {
+                ext.compileSdk = 36
+            }
+        }
+    }
+}
+""")
+    root_kts = os.path.join(ROOT, "android", "build.gradle.kts")
+    root_groovy = os.path.join(ROOT, "android", "build.gradle")
+    root = root_kts if os.path.exists(root_kts) else root_groovy
+    if os.path.exists(root):
+        r = read(root)
+        if "onde-fixes.gradle" not in r:
+            line = 'apply(from = "onde-fixes.gradle")\n' if root.endswith(".kts") else "apply from: 'onde-fixes.gradle'\n"
+            idx = r.find("subprojects {")
+            r = r[:idx] + line + "\n" + r[idx:] if idx >= 0 else r + "\n" + line
+            write(root, r)
+        print("compileSdk forcée pour les modules OK")
+
     # Signature : seulement si une clé est fournie par les secrets GitHub
     # (ONDE_KEYSTORE_PATH / ONDE_KEYSTORE_PASSWORD). Sinon, clé de debug.
     if not os.environ.get("ONDE_KEYSTORE_PATH"):

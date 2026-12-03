@@ -1,30 +1,43 @@
-# ONDE
+# UTOPIA
 
 Lecteur IPTV (Xtream Codes) pour **Android TV, Fire TV, téléphones Android et iPhone/iPad**.
-Pas de contenu fourni : tu te connectes avec ton propre abonnement (URL du serveur, identifiant, mot de passe).
+Aucun contenu fourni : tu te connectes avec ton propre abonnement (URL du serveur, identifiant, mot de passe).
 
 ## Télécharger
 
-- **Fire TV / Android TV** : installe l'appli *Downloader*, puis tape
-  `https://github.com/Dreguel/onde/releases/latest/download/ONDE.apk`
+- **Fire TV / Android TV** : dans l'appli *Downloader*, tape
+  `https://github.com/Dreguel/onde/releases/latest/download/UTOPIA.apk`
 - **Téléphone Android** : ouvre ce même lien dans le navigateur.
-- **iPhone / iPad** : télécharge `ONDE.ipa` dans la [dernière release](https://github.com/Dreguel/onde/releases/latest) et installe-le avec Sideloadly ou AltStore.
+- **iPhone / iPad** : télécharge `UTOPIA.ipa` dans la [dernière release](https://github.com/Dreguel/onde/releases/latest) et installe-le avec Sideloadly ou AltStore.
 
-Chaque modification poussée sur `main` recompile automatiquement l'appli (onglet *Actions*).
+Une fois installée, l'appli Android se met à jour toute seule (elle propose la nouvelle version au démarrage).
 
 ## Ce qu'il y a dedans
 
-- Lecteur basé sur mpv (media_kit) : lit le TS, HLS, MKV, HEVC/H.265, AC3/EAC3, sous-titres intégrés.
+- Lecteur basé sur mpv : TS, HLS, MKV, HEVC/H.265, AC3/EAC3, sous-titres intégrés.
 - Reconnexion automatique quand un flux coupe, bascule TS ↔ HLS si un format bloque.
-- Contrôles façon Netflix/YouTube : double-tap ±10 s, glisser sur la barre, pincer pour zoomer,
-  choix de piste audio et sous-titres (mémorisé), format d'image, vitesse, épisode suivant automatique.
-- Télécommande : ←/→ pour avancer/reculer (maintenir = plus vite), ↑/↓ pour zapper en direct, ← pour la liste des chaînes.
-- Reprise là où tu t'étais arrêté, « Continuer à regarder », favoris, chaînes récentes, guide des programmes, recherche globale.
-- Plusieurs comptes Xtream.
+- Contrôles façon Netflix/YouTube : double-tap ±10 s, barre de progression, pincer pour zoomer,
+  pistes audio et sous-titres mémorisées, format d'image (original, remplir, étirer, 16:9, 4:3), vitesse,
+  épisode suivant automatique.
+- **Chromecast** (Android, iPhone) et **AirPlay** (iPhone/iPad).
+- Télécommande : ←/→ avancer/reculer (maintenir = plus vite), ↑/↓ zapper, ← liste des chaînes,
+  OK maintenu ou ☰ = menu d'options.
+- Reprise de lecture, « Continuer à regarder » (avec retrait), favoris, « Marquer comme vu »,
+  guide des programmes, recherche globale avec historique, plusieurs comptes.
+- Catalogue gardé en cache : ouverture instantanée, mise à jour en arrière-plan.
+- Filtre des catégories adultes, choix de l'icône de l'appli, journal des erreurs.
+
+## Vérifications automatiques
+
+À chaque modification, GitHub Actions :
+1. affiche tous les écrans à 7 tailles d'appareil (petit iPhone → TV 4K) et simule la navigation
+   à la télécommande (`checks/screens_test.dart`) : un débordement ou une erreur bloque la publication ;
+2. compile l'APK (Android/Fire TV) et l'IPA (iPhone/iPad) et les publie dans la release `latest`.
 
 ## Structure
 
-- `lib/core` : API Xtream, état de l'appli, modèles
-- `lib/screens` : écrans (accueil, direct, films, séries, recherche, réglages)
+- `lib/core` : API Xtream, état de l'appli, cache, Chromecast, mises à jour
+- `lib/screens` : écrans (accueil, direct, films, séries, recherche, réglages, fiches)
 - `lib/player` : le lecteur
+- `packages/onde_native` : code natif iOS (AirPlay, icône alternative)
 - `tool/patch_platforms.py` : configure Android TV / iOS après `flutter create`
