@@ -13,8 +13,25 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  tests:
+    name: Tests (téléphone, tablette, TV)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Dépendances
+        run: flutter pub get
+      - name: Analyse
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings lib checks
+      - name: Tests de tous les écrans à toutes les tailles
+        run: flutter test checks/ --reporter expanded
+
   android:
     name: APK Android / Android TV / Fire TV
+    needs: tests
     runs-on: ubuntu-latest
     env:
       ONDE_KEYSTORE_PASSWORD: ${{ secrets.ONDE_KEYSTORE_PASSWORD }}
@@ -53,9 +70,6 @@ jobs:
 
       - name: Dépendances
         run: flutter pub get
-
-      - name: Analyse
-        run: flutter analyze --no-fatal-infos --no-fatal-warnings lib
 
       - name: Compiler l'APK
         run: |

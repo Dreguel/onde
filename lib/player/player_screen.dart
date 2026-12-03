@@ -7,7 +7,11 @@ import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import 'package:cast/cast.dart';
+
 import '../core/app_state.dart';
+import '../core/cast.dart';
+import '../core/native.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
@@ -31,8 +35,20 @@ class PlayerScreen extends StatefulWidget {
   State<PlayerScreen> createState() => _PlayerScreenState();
 }
 
-const _fits = [BoxFit.contain, BoxFit.cover, BoxFit.fill];
-const _fitNames = ['Ajusté', 'Zoom (remplir)', 'Étiré'];
+class _FitMode {
+  final String name;
+  final String hint;
+  final IconData icon;
+  const _FitMode(this.name, this.hint, this.icon);
+}
+
+const _fitModes = [
+  _FitMode('Original', "Image entière, bandes noires si besoin", Icons.fit_screen_rounded),
+  _FitMode('Remplir l\'écran', 'Zoome pour supprimer les bandes noires (coupe un peu les bords)', Icons.zoom_out_map_rounded),
+  _FitMode('Étirer', "Déforme l'image pour remplir tout l'écran", Icons.open_in_full_rounded),
+  _FitMode('Forcer 16:9', 'Pour les chaînes affichées trop étroites', Icons.crop_16_9_rounded),
+  _FitMode('Forcer 4:3', 'Pour les vieux programmes', Icons.crop_din_rounded),
+];
 
 class _PlayerScreenState extends State<PlayerScreen> {
   late final Player player;
@@ -63,7 +79,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
   // UI
   bool controlsVisible = true;
   Timer? _hideTimer;
-  int fitIndex = 0;
+  int fitIndex = AppState.I.fitMode.clamp(0, 4);
+  bool casting = false;
   bool showChannels = false;
   bool _nearEnd = false;
   bool _nextDismissed = false;
@@ -167,6 +184,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
       'stream-lavf-o': 'reconnect=1,reconnect_streamed=1,reconnect_delay_max=4',
       'cache': 'yes',
       'demuxer-readahead-secs': '30',
+      // Démarrage plus rapide des chaînes
+      'demuxer-lavf-analyzeduration': '2',
+      'cache-pause-initial': 'no',
+      'cache-pause-wait': '1.5',
       'demuxer-max-back-bytes': '${32 * 1024 * 1024}',
     };
     for (final e in props.entries) {
@@ -237,7 +258,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   void _checkStall() {
-    if (!mounted || fatalError != null || _retrying) return;
+    if (!mounted || fatalError != null || _retrying || casting) return;
     if (!player.state.playing) return;
     final limit = isLive ? const Duration(seconds: 12) : const Duration(seconds: 25);
     if (DateTime.now().difference(_lastProgressAt) > limit) {
@@ -414,9 +435,46 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _showControls();
   }
 
+  void _setFit(int i) {
+    setState(() => fitIndex = i);
+    AppState.I.setFitMode(i);
+    _flash(_fitModes[i].name);
+  }
+
+  Future<void> _openFit() async {
+    _hideTimer?.cancel();
+    await showModalBottomSheet(
+      context: context,
+      backgroundColor: C.surface,
+      constraints: const BoxConstraints(maxWidth: 560),
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          children: [
+            const _SheetTitle("Format de l'image"),
+            for (var i = 0; i < _fitModes.length; i++)
+              ListTile(
+                autofocus: i == fitIndex,
+                leading: Icon(_fitModes[i].icon, color: i == fitIndex ? C.accent : Colors.white),
+                title: Text(_fitModes[i].name,
+                    style: TextStyle(fontWeight: i == fitIndex ? FontWeight.w700 : FontWeight.w400)),
+                subtitle: Text(_fitModes[i].hint, style: const TextStyle(color: C.muted, fontSize: 12)),
+                trailing: i == fitIndex ? const Icon(Icons.check_rounded, color: C.accent) : null,
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _setFit(i);
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+    if (mounted) _showControls();
+  }
+
   void _cycleFit() {
-    setState(() => fitIndex = (fitIndex + 1) % _fits.length);
-    _flash(_fitNames[fitIndex]);
+    _setFit(fitIndex == 0 ? 1 : 0);
     _scheduleHide();
   }
 
@@ -461,7 +519,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       return KeyEventResult.handled;
     }
 
-    if (showChannels) return KeyEventResult.ignored;
+    if (showChannels || casting) return KeyEventResult.ignored;
 
     final isOk = k == LogicalKeyboardKey.select ||
         k == LogicalKeyboardKey.enter ||
@@ -632,6 +690,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   @override
   void dispose() {
+    if (casting) CastController.I.stop();
     _saveProgress(notify: true);
     _channelScroll?.dispose();
     for (final s in _subs) {
@@ -669,12 +728,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              Video(
-                controller: controller,
-                controls: NoVideoControls,
-                fit: _fits[fitIndex],
-                fill: Colors.black,
-              ),
+              _buildVideo(),
               // Gestes tactiles : tap = contrôles, double-tap = ±10 s, pincer = zoom
               GestureDetector(
                 behavior: HitTestBehavior.translucent,
@@ -684,11 +738,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 onScaleUpdate: (d) {
                   if (d.pointerCount < 2) return;
                   if (d.scale > 1.15 && fitIndex != 1) {
-                    setState(() => fitIndex = 1);
-                    _flash(_fitNames[1]);
+                    _setFit(1);
                   } else if (d.scale < 0.87 && fitIndex != 0) {
-                    setState(() => fitIndex = 0);
-                    _flash(_fitNames[0]);
+                    _setFit(0);
                   }
                 },
               ),
@@ -746,10 +798,178 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   ),
                 ),
               if (fatalError != null) _buildError(),
+              if (casting) _buildCastOverlay(),
             ],
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildVideo() {
+    final mode = fitIndex;
+    final video = Video(
+      controller: controller,
+      controls: NoVideoControls,
+      fit: mode == 0 ? BoxFit.contain : (mode == 1 ? BoxFit.cover : BoxFit.fill),
+      fill: Colors.black,
+    );
+    if (mode < 3) return video;
+    return ColoredBox(
+      color: Colors.black,
+      child: Center(child: AspectRatio(aspectRatio: mode == 3 ? 16 / 9 : 4 / 3, child: video)),
+    );
+  }
+
+  /// URL la plus compatible avec Chromecast / AirPlay (HLS pour le direct).
+  String _shareUrl() {
+    if (isLive) {
+      return item.urls.firstWhere((u) => u.endsWith('.m3u8'), orElse: () => item.urls.first);
+    }
+    return item.urls[urlIndex % item.urls.length];
+  }
+
+  Future<void> _openCast() async {
+    _hideTimer?.cancel();
+    final device = await showModalBottomSheet<CastDevice>(
+      context: context,
+      backgroundColor: C.surface,
+      constraints: const BoxConstraints(maxWidth: 560),
+      builder: (_) => const _CastPicker(),
+    );
+    if (device == null || !mounted) {
+      if (mounted) _showControls();
+      return;
+    }
+    final startAt = isLive ? 0.0 : player.state.position.inMilliseconds / 1000;
+    await player.pause();
+    setState(() {
+      casting = true;
+      controlsVisible = false;
+    });
+    await CastController.I.start(
+      device,
+      url: _shareUrl(),
+      title: item.title,
+      subtitle: item.subtitle,
+      image: item.image,
+      live: isLive,
+      startAt: startAt,
+    );
+  }
+
+  Future<void> _stopCast() async {
+    final pos = await CastController.I.stop();
+    if (!mounted) return;
+    setState(() => casting = false);
+    if (!isLive && pos > 1) await player.seek(Duration(milliseconds: (pos * 1000).round()));
+    _lastProgressAt = DateTime.now();
+    await player.play();
+    _showControls();
+  }
+
+  Future<void> _airPlay() async {
+    _hideTimer?.cancel();
+    final pos = player.state.position;
+    await player.pause();
+    try {
+      final t = await Native.playNative(
+        _shareUrl(),
+        userAgent: AppState.I.userAgent,
+        start: isLive ? 0 : pos.inMilliseconds / 1000,
+      );
+      if (!mounted) return;
+      if (!isLive && t > 1) await player.seek(Duration(milliseconds: (t * 1000).round()));
+    } catch (e) {
+      if (mounted) _flash('AirPlay indisponible pour ce flux');
+    }
+    if (!mounted) return;
+    _lastProgressAt = DateTime.now();
+    await player.play();
+    _showControls();
+  }
+
+  Widget _buildCastOverlay() {
+    return ListenableBuilder(
+      listenable: CastController.I,
+      builder: (context, _) {
+        final c = CastController.I;
+        final connecting = c.status == CastStatus.connecting || (c.status == CastStatus.playing && c.playerState.isEmpty);
+        return Container(
+          color: const Color(0xF208080E),
+          alignment: Alignment.center,
+          padding: const EdgeInsets.all(24),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.cast_connected_rounded, size: 56, color: C.accent),
+                const SizedBox(height: 12),
+                Text('Lecture sur ${c.deviceName}',
+                    textAlign: TextAlign.center, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 4),
+                Text(item.subtitle.isNotEmpty ? '${item.title} · ${item.subtitle}' : item.title,
+                    textAlign: TextAlign.center, style: const TextStyle(color: C.muted)),
+                const SizedBox(height: 18),
+                if (c.status == CastStatus.error)
+                  Text(c.error ?? 'Erreur de diffusion',
+                      textAlign: TextAlign.center, style: const TextStyle(color: C.danger))
+                else if (connecting)
+                  const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+                      SizedBox(width: 10),
+                      Text('Connexion…', style: TextStyle(color: C.muted)),
+                    ],
+                  )
+                else ...[
+                  if (!isLive && c.duration > 0)
+                    StreamBuilder(
+                      stream: Stream.periodic(const Duration(seconds: 1)),
+                      builder: (_, __) => Text(
+                        '${fmtDuration(Duration(seconds: c.position.round()))} / ${fmtDuration(Duration(seconds: c.duration.round()))}',
+                        style: const TextStyle(color: C.muted, fontFeatures: [FontFeature.tabularFigures()]),
+                      ),
+                    ),
+                  const SizedBox(height: 12),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (!isLive)
+                        _CtrlButton(icon: Icons.replay_30_rounded, size: 36, tooltip: '-30 s', onTap: () => c.seekBy(-30)),
+                      const SizedBox(width: 18),
+                      _CtrlButton(
+                        icon: c.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                        size: 52,
+                        big: true,
+                        tooltip: 'Lecture / pause',
+                        onTap: c.playPause,
+                      ),
+                      const SizedBox(width: 18),
+                      if (!isLive)
+                        _CtrlButton(icon: Icons.forward_30_rounded, size: 36, tooltip: '+30 s', onTap: () => c.seekBy(30)),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 22),
+                PillButton(
+                  label: 'Arrêter la diffusion',
+                  icon: Icons.cast_rounded,
+                  autofocus: true,
+                  onTap: _stopCast,
+                ),
+                const SizedBox(height: 10),
+                const Text(
+                  "Si l'image ne vient pas, ce format n'est pas lisible par le Chromecast (MKV, son AC3…).",
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: C.muted, fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -963,7 +1183,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
                           },
                         ),
                       _CtrlChip(icon: Icons.subtitles_outlined, label: 'Audio & sous-titres', onTap: _openTracks),
-                      _CtrlChip(icon: Icons.aspect_ratio_rounded, label: _fitNames[fitIndex], onTap: _cycleFit),
+                      _CtrlChip(icon: Icons.aspect_ratio_rounded, label: _fitModes[fitIndex].name, onTap: _openFit),
+                      _CtrlChip(icon: Icons.cast_rounded, label: 'Caster', onTap: _openCast),
+                      if (Native.airPlaySupported)
+                        _CtrlChip(icon: Icons.airplay_rounded, label: 'AirPlay', onTap: _airPlay),
                       if (!isLive) _CtrlChip(icon: Icons.speed_rounded, label: 'Vitesse', onTap: _openSpeed),
                       if (hasNext) _CtrlChip(icon: Icons.skip_next_rounded, label: 'Épisode suivant', onTap: _playNext),
                     ],
@@ -1430,6 +1653,70 @@ class _SeekBarState extends State<_SeekBar> {
               style: const TextStyle(color: Colors.white70, fontFeatures: [FontFeature.tabularFigures()]),
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+
+/// Liste des Chromecast trouvés sur le réseau.
+class _CastPicker extends StatefulWidget {
+  const _CastPicker();
+
+  @override
+  State<_CastPicker> createState() => _CastPickerState();
+}
+
+class _CastPickerState extends State<_CastPicker> {
+  List<CastDevice>? devices;
+
+  @override
+  void initState() {
+    super.initState();
+    _search();
+  }
+
+  Future<void> _search() async {
+    setState(() => devices = null);
+    final d = await CastController.discover();
+    if (mounted) setState(() => devices = d);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = devices;
+    return SafeArea(
+      child: ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        children: [
+          const _SheetTitle('Diffuser sur'),
+          if (d == null)
+            const ListTile(
+              leading: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)),
+              title: Text('Recherche des Chromecast sur le Wi-Fi…'),
+            )
+          else if (d.isEmpty) ...[
+            const ListTile(
+              leading: Icon(Icons.cast_rounded, color: C.muted),
+              title: Text('Aucun Chromecast trouvé'),
+              subtitle: Text('Vérifie que le téléphone et le Chromecast sont sur le même Wi-Fi.'),
+            ),
+            ListTile(
+              autofocus: true,
+              leading: const Icon(Icons.refresh_rounded),
+              title: const Text('Chercher à nouveau'),
+              onTap: _search,
+            ),
+          ] else
+            for (var i = 0; i < d.length; i++)
+              ListTile(
+                autofocus: i == 0,
+                leading: const Icon(Icons.tv_rounded),
+                title: Text(d[i].name),
+                onTap: () => Navigator.pop(context, d[i]),
+              ),
         ],
       ),
     );

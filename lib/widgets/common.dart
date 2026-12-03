@@ -147,6 +147,9 @@ class _FocusableState extends State<Focusable> {
 }
 
 class NetImage extends StatelessWidget {
+  /// Tests automatiques : pas de réseau, on affiche le visuel de remplacement.
+  static bool offline = false;
+
   final String url;
   final BoxFit fit;
   final String label;
@@ -176,7 +179,7 @@ class NetImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (url.isEmpty) return _placeholder();
+    if (url.isEmpty || offline) return _placeholder();
     return CachedNetworkImage(
       imageUrl: url,
       fit: fit,
@@ -210,6 +213,8 @@ class PosterCard extends StatelessWidget {
   final double width;
   final bool autofocus;
   final String badge;
+  final VoidCallback? onLongPress;
+  final bool watched;
 
   const PosterCard({
     super.key,
@@ -220,6 +225,8 @@ class PosterCard extends StatelessWidget {
     this.progress,
     this.autofocus = false,
     this.badge = '',
+    this.onLongPress,
+    this.watched = false,
   });
 
   @override
@@ -231,6 +238,7 @@ class PosterCard extends StatelessWidget {
         children: [
           Focusable(
             onTap: onTap,
+            onLongPress: onLongPress,
             autofocus: autofocus,
             child: AspectRatio(
               aspectRatio: 2 / 3,
@@ -260,6 +268,16 @@ class PosterCard extends StatelessWidget {
                         color: C.accent,
                       ),
                     ),
+                  if (watched)
+                    const Positioned(
+                      left: 6,
+                      top: 6,
+                      child: CircleAvatar(
+                        radius: 11,
+                        backgroundColor: Colors.black87,
+                        child: Icon(Icons.check_rounded, size: 15, color: C.accent2),
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -280,6 +298,7 @@ class WideCard extends StatelessWidget {
   final double? progress;
   final double width;
   final BoxFit fit;
+  final VoidCallback? onLongPress;
 
   const WideCard({
     super.key,
@@ -290,6 +309,7 @@ class WideCard extends StatelessWidget {
     this.subtitle = '',
     this.progress,
     this.fit = BoxFit.cover,
+    this.onLongPress,
   });
 
   @override
@@ -301,6 +321,7 @@ class WideCard extends StatelessWidget {
         children: [
           Focusable(
             onTap: onTap,
+            onLongPress: onLongPress,
             child: AspectRatio(
               aspectRatio: 16 / 9,
               child: Stack(
@@ -389,6 +410,7 @@ class PillButton extends StatelessWidget {
   final VoidCallback onTap;
   final bool primary;
   final bool autofocus;
+  final bool expand;
 
   const PillButton({
     super.key,
@@ -397,6 +419,7 @@ class PillButton extends StatelessWidget {
     this.icon,
     this.primary = false,
     this.autofocus = false,
+    this.expand = false,
   });
 
   @override
@@ -410,7 +433,8 @@ class PillButton extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
         color: primary ? Colors.white : Colors.white.withValues(alpha: 0.14),
         child: Row(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
             if (icon != null) ...[
               Icon(icon, color: primary ? Colors.black : Colors.white, size: 22),
@@ -490,4 +514,160 @@ class EmptyState extends StatelessWidget {
           ),
         ),
       );
+}
+
+
+/// Bouton « Catégorie ▾ » (mobile) qui ouvre une liste avec recherche.
+class CategoryButton extends StatelessWidget {
+  final String label;
+  final VoidCallback onTap;
+  const CategoryButton({super.key, required this.label, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Focusable(
+      onTap: onTap,
+      radius: 20,
+      focusScale: 1.03,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(16, 9, 10, 9),
+        decoration: BoxDecoration(
+          color: C.surface2,
+          border: Border.all(color: Colors.white24),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Text(label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w700)),
+            ),
+            const SizedBox(width: 4),
+            const Icon(Icons.expand_more_rounded, size: 22),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+Future<String?> pickFromList(
+  BuildContext context, {
+  required String title,
+  required List<MapEntry<String, String>> items,
+  required String selected,
+  Map<String, int> counts = const {},
+}) {
+  return showModalBottomSheet<String>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: C.surface,
+    showDragHandle: true,
+    builder: (ctx) => _PickSheet(title: title, items: items, selected: selected, counts: counts),
+  );
+}
+
+class _PickSheet extends StatefulWidget {
+  final String title;
+  final List<MapEntry<String, String>> items;
+  final String selected;
+  final Map<String, int> counts;
+  const _PickSheet({required this.title, required this.items, required this.selected, required this.counts});
+
+  @override
+  State<_PickSheet> createState() => _PickSheetState();
+}
+
+class _PickSheetState extends State<_PickSheet> {
+  String q = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final ql = q.toLowerCase();
+    final list = q.isEmpty ? widget.items : widget.items.where((e) => e.value.toLowerCase().contains(ql)).toList();
+    final h = MediaQuery.sizeOf(context).height;
+    return SizedBox(
+      height: h * 0.75,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+            child: Text(widget.title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+          ),
+          if (widget.items.length > 8)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: TextField(
+                onChanged: (v) => setState(() => q = v),
+                textInputAction: TextInputAction.search,
+                decoration: const InputDecoration(
+                  hintText: 'Filtrer…',
+                  prefixIcon: Icon(Icons.search_rounded),
+                  isDense: true,
+                ),
+              ),
+            ),
+          Expanded(
+            child: ListView.builder(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              itemCount: list.length,
+              itemBuilder: (_, i) {
+                final e = list[i];
+                final sel = e.key == widget.selected;
+                final n = widget.counts[e.key];
+                return ListTile(
+                  autofocus: sel,
+                  selected: sel,
+                  selectedColor: Colors.white,
+                  selectedTileColor: C.accent.withValues(alpha: 0.18),
+                  title: Text(e.value, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  trailing: n == null ? null : Text('$n', style: const TextStyle(color: C.muted)),
+                  onTap: () => Navigator.pop(context, e.key),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Logo UTOPIA (image + texte en dégradé).
+class BrandLogo extends StatelessWidget {
+  final double size;
+  final bool withText;
+  const BrandLogo({super.key, this.size = 32, this.withText = true});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(size * 0.22),
+          child: Image.asset('assets/icon.png', width: size, height: size, cacheWidth: (size * 3).round()),
+        ),
+        if (withText) ...[
+          SizedBox(width: size * 0.3),
+          ShaderMask(
+            shaderCallback: (r) => const LinearGradient(colors: [C.accent2, C.accent, C.pink]).createShader(r),
+            child: Text(
+              'UTOPIA',
+              style: TextStyle(
+                fontSize: size * 0.72,
+                fontWeight: FontWeight.w900,
+                letterSpacing: size * 0.08,
+                color: Colors.white,
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
 }

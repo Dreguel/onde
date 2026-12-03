@@ -4,7 +4,7 @@ import '../core/app_state.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
-import 'details_screens.dart';
+import '../core/launcher.dart';
 
 enum CatalogKind { movies, series }
 
@@ -35,7 +35,19 @@ class _CatalogScreenState extends State<CatalogScreen> {
     ];
   }
 
+  String _memoKey = '';
+  List<_Entry> _memo = [];
+
+  /// Mémorisé : on ne retrie pas des dizaines de milliers de titres à chaque image.
   List<_Entry> _items() {
+    final s = AppState.I;
+    final key = '$selected|${s.catalogVersion}|${s.favorites.length}|${s.progress.length}';
+    if (key == _memoKey) return _memo;
+    _memoKey = key;
+    return _memo = _computeItems();
+  }
+
+  List<_Entry> _computeItems() {
     final s = AppState.I;
     if (isMovies) {
       Iterable<Movie> list = s.movies;
@@ -47,9 +59,9 @@ class _CatalogScreenState extends State<CatalogScreen> {
         list = list.where((m) => m.categoryId == selected);
       }
       return list
-          .map((m) => _Entry(m.name, m.poster, m.rating, () {
-                Navigator.of(context).push(MaterialPageRoute(builder: (_) => MovieDetailScreen(movie: m)));
-              }))
+          .map((m) => _Entry(m.name, m.poster, m.rating, () => Menus.openMovie(context, m),
+              () => Menus.movie(context, m),
+              watched: s.isWatched('movie:${m.id}')))
           .toList();
     }
     Iterable<Series> list = s.series;
@@ -61,10 +73,18 @@ class _CatalogScreenState extends State<CatalogScreen> {
       list = list.where((x) => x.categoryId == selected);
     }
     return list
-        .map((x) => _Entry(x.name, x.poster, x.rating, () {
-              Navigator.of(context).push(MaterialPageRoute(builder: (_) => SeriesDetailScreen(series: x)));
-            }))
+        .map((x) => _Entry(x.name, x.poster, x.rating, () => Menus.openSeries(context, x),
+            () => Menus.series(context, x)))
         .toList();
+  }
+
+  Map<String, int> _counts() {
+    final out = <String, int>{};
+    final ids = isMovies ? AppState.I.movies.map((m) => m.categoryId) : AppState.I.series.map((x) => x.categoryId);
+    for (final id in ids) {
+      out[id] = (out[id] ?? 0) + 1;
+    }
+    return out;
   }
 
   void _select(String id) {
@@ -109,7 +129,9 @@ class _CatalogScreenState extends State<CatalogScreen> {
                   title: items[i].title,
                   image: items[i].image,
                   badge: items[i].rating > 0 ? '★ ${items[i].rating.toStringAsFixed(1)}' : '',
+                  watched: items[i].watched,
                   onTap: items[i].onTap,
+                  onLongPress: items[i].onMenu,
                 ),
               );
 
@@ -143,20 +165,46 @@ class _CatalogScreenState extends State<CatalogScreen> {
             ],
           );
         }
-        return SafeArea(
-          bottom: false,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-                child: Text(isMovies ? 'Films' : 'Séries',
-                    style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w900)),
+        // Téléphone : un bouton « Catégorie ▾ » + raccourcis Récents / Ma liste
+        final current = cats.firstWhere((c) => c.key == selected, orElse: () => cats.first);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+              child: Row(
+                children: [
+                  Flexible(
+                    child: CategoryButton(
+                      label: current.value,
+                      onTap: () async {
+                        final counts = _counts();
+                        final pick = await pickFromList(
+                          context,
+                          title: isMovies ? 'Catégories de films' : 'Catégories de séries',
+                          items: cats,
+                          selected: selected,
+                          counts: counts,
+                        );
+                        if (pick != null) _select(pick);
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  if (selected != '__fav')
+                    _MiniChip(label: 'Ma liste', onTap: () => _select('__fav'))
+                  else
+                    _MiniChip(label: 'Récents', onTap: () => _select('__recent')),
+                ],
               ),
-              CategoryChips(items: cats, selected: selected, onSelect: _select),
-              Expanded(child: grid),
-            ],
-          ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 2, 20, 0),
+              child: Text('${items.length} titre${items.length > 1 ? 's' : ''}',
+                  style: const TextStyle(color: C.muted, fontSize: 12)),
+            ),
+            Expanded(child: grid),
+          ],
         );
       },
     );
@@ -168,7 +216,9 @@ class _Entry {
   final String image;
   final double rating;
   final VoidCallback onTap;
-  _Entry(this.title, this.image, this.rating, this.onTap);
+  final VoidCallback onMenu;
+  final bool watched;
+  _Entry(this.title, this.image, this.rating, this.onTap, this.onMenu, {this.watched = false});
 }
 
 class _CategoryList extends StatelessWidget {
@@ -211,4 +261,22 @@ class _CategoryList extends StatelessWidget {
       ),
     );
   }
+}
+
+class _MiniChip extends StatelessWidget {
+  final String label;
+  final VoidCallback onTap;
+  const _MiniChip({required this.label, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => Focusable(
+        onTap: onTap,
+        radius: 20,
+        focusScale: 1.03,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+          color: C.surface2,
+          child: Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+        ),
+      );
 }

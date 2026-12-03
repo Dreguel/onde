@@ -1,13 +1,18 @@
 import 'package:flutter/material.dart';
 
+import 'package:flutter/services.dart';
+
 import '../core/app_state.dart';
 import '../core/launcher.dart';
 import '../core/theme.dart';
+import '../core/errors.dart';
+import '../core/native.dart';
 import '../core/updater.dart';
 import '../widgets/common.dart';
 
 class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({super.key});
+  final bool showHeader;
+  const SettingsScreen({super.key, this.showHeader = true});
 
   String _date(DateTime d) =>
       '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
@@ -56,10 +61,11 @@ class SettingsScreen extends StatelessWidget {
           child: ListView(
             padding: EdgeInsets.symmetric(horizontal: isWide(context) ? 40 : 12, vertical: 16),
             children: [
-              const Padding(
-                padding: EdgeInsets.fromLTRB(8, 0, 8, 12),
-                child: Text('Réglages', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900)),
-              ),
+              if (showHeader)
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(8, 0, 8, 12),
+                  child: Text('Réglages', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900)),
+                ),
               _Section('Compte', [
                 ListTile(
                   leading: const Icon(Icons.account_circle_outlined),
@@ -147,11 +153,29 @@ class SettingsScreen extends StatelessWidget {
                   onTap: () => s.setAudioPref('', ''),
                 ),
               ]),
+              _Section('Apparence et contenu', [
+                if (Native.canSwitchIcon) const _IconChooser(),
+                SwitchListTile(
+                  secondary: const Icon(Icons.shield_outlined),
+                  title: const Text('Masquer les catégories adultes'),
+                  subtitle: const Text('Cache les catégories « XXX », « Adultes », « +18 »…'),
+                  value: s.hideAdult,
+                  onChanged: s.setHideAdult,
+                ),
+              ]),
               _Section('À propos', [
                 const ListTile(
                   leading: Icon(Icons.info_outline_rounded),
                   title: Text('UTOPIA 1.0.$kBuild'),
                   subtitle: Text('Lecteur IPTV Xtream Codes. Aucun contenu fourni : tu utilises ton propre abonnement.'),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.bug_report_outlined),
+                  title: const Text('Journal des erreurs'),
+                  subtitle: Text(ErrorLog.entries.isEmpty
+                      ? 'Aucune erreur enregistrée'
+                      : '${ErrorLog.entries.length} erreur(s) — à m\'envoyer si quelque chose plante'),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const _ErrorLogPage())),
                 ),
                 if (Updater.supported)
                   ListTile(
@@ -201,6 +225,156 @@ class _Section extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Choix de l'icône de l'appli (UTOPIA ou l'image perso).
+class _IconChooser extends StatefulWidget {
+  const _IconChooser();
+
+  @override
+  State<_IconChooser> createState() => _IconChooserState();
+}
+
+class _IconChooserState extends State<_IconChooser> {
+  bool? alt;
+  bool busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    Native.isAltIcon().then((v) {
+      if (mounted) setState(() => alt = v);
+    });
+  }
+
+  Future<void> _set(bool v) async {
+    if (busy || v == alt) return;
+    setState(() => busy = true);
+    try {
+      await Native.setAltIcon(v);
+      if (mounted) {
+        setState(() => alt = v);
+        showToast(context, "Icône changée. Elle peut mettre quelques secondes à s'afficher sur l'écran d'accueil.");
+      }
+    } catch (e) {
+      if (mounted) showToast(context, "Impossible de changer l'icône : $e");
+    }
+    if (mounted) setState(() => busy = false);
+  }
+
+  Widget _option(String asset, String label, bool value) {
+    final sel = alt == value;
+    return Focusable(
+      onTap: () => _set(value),
+      radius: 14,
+      focusScale: 1.05,
+      child: Container(
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: sel ? C.accent.withValues(alpha: 0.22) : Colors.transparent,
+          border: Border.all(color: sel ? C.accent : Colors.white12, width: 2),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: Image.asset(asset, width: 64, height: 64, cacheWidth: 192),
+            ),
+            const SizedBox(height: 6),
+            Text(label, style: TextStyle(fontSize: 12, fontWeight: sel ? FontWeight.w700 : FontWeight.w400)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.apps_rounded),
+              SizedBox(width: 16),
+              Text("Icône de l'appli", style: TextStyle(fontSize: 16)),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              _option('assets/icon.png', 'UTOPIA', false),
+              const SizedBox(width: 14),
+              _option('assets/alt_icon.png', 'Perso', true),
+              if (busy) ...[
+                const SizedBox(width: 16),
+                const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ErrorLogPage extends StatefulWidget {
+  const _ErrorLogPage();
+
+  @override
+  State<_ErrorLogPage> createState() => _ErrorLogPageState();
+}
+
+class _ErrorLogPageState extends State<_ErrorLogPage> {
+  @override
+  Widget build(BuildContext context) {
+    final entries = ErrorLog.entries;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Journal des erreurs'),
+        backgroundColor: C.bg,
+        actions: [
+          IconButton(
+            tooltip: 'Copier',
+            icon: const Icon(Icons.copy_rounded),
+            onPressed: entries.isEmpty
+                ? null
+                : () {
+                    Clipboard.setData(ClipboardData(text: entries.join('\n\n')));
+                    showToast(context, 'Copié : tu peux le coller dans un message');
+                  },
+          ),
+          IconButton(
+            tooltip: 'Effacer',
+            icon: const Icon(Icons.delete_outline_rounded),
+            onPressed: entries.isEmpty
+                ? null
+                : () async {
+                    await ErrorLog.clear();
+                    if (mounted) setState(() {});
+                  },
+          ),
+        ],
+      ),
+      body: entries.isEmpty
+          ? const EmptyState(Icons.check_circle_outline_rounded, 'Aucune erreur. Tout va bien !')
+          : ListView.separated(
+              padding: const EdgeInsets.all(16),
+              itemCount: entries.length,
+              separatorBuilder: (_, __) => const Divider(color: Colors.white12),
+              itemBuilder: (_, i) => Focusable(
+                onTap: () {},
+                showBorder: true,
+                focusScale: 1.0,
+                child: SelectableText(entries[i], style: const TextStyle(fontSize: 12.5, fontFamily: 'monospace')),
+              ),
+            ),
     );
   }
 }

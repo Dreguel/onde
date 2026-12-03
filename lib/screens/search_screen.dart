@@ -8,7 +8,6 @@ import '../core/models.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
 import '../widgets/tv_text_field.dart';
-import 'details_screens.dart';
 
 const _accents = {
   'à': 'a', 'â': 'a', 'ä': 'a', 'á': 'a', 'ã': 'a',
@@ -52,6 +51,19 @@ class _SearchScreenState extends State<SearchScreen> {
   void _onChanged(String v) {
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 300), () => _run(v));
+    setState(() {}); // bouton effacer
+  }
+
+  void _submit(String v) {
+    _run(v);
+    AppState.I.addSearch(v);
+  }
+
+  void _useHistory(String q) {
+    _ctrl.text = q;
+    _ctrl.selection = TextSelection.collapsed(offset: q.length);
+    _run(q);
+    FocusManager.instance.primaryFocus?.unfocus();
   }
 
   void _run(String v) {
@@ -97,8 +109,9 @@ class _SearchScreenState extends State<SearchScreen> {
               controller: _ctrl,
               autofocus: !wide,
               onChanged: _onChanged,
-              onSubmitted: _run,
+              onSubmitted: _submit,
               textInputAction: TextInputAction.search,
+              onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
               style: const TextStyle(fontSize: 18),
               decoration: InputDecoration(
                 hintText: 'Chaîne, film, série…',
@@ -117,10 +130,11 @@ class _SearchScreenState extends State<SearchScreen> {
           ),
           Expanded(
             child: query.isEmpty
-                ? const EmptyState(Icons.search_rounded, 'Tape au moins 2 lettres.')
+                ? _History(onPick: _useHistory)
                 : (ch.isEmpty && mv.isEmpty && sr.isEmpty)
                     ? const EmptyState(Icons.search_off_rounded, 'Aucun résultat.')
                     : ListView(
+                        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                         children: [
                           Rail(
                             title: 'Chaînes (${ch.length})',
@@ -132,7 +146,11 @@ class _SearchScreenState extends State<SearchScreen> {
                               title: ch[i].name,
                               image: ch[i].logo,
                               fit: BoxFit.contain,
-                              onTap: () => Launcher.playChannels(context, ch, i),
+                              onTap: () {
+                                AppState.I.addSearch(_ctrl.text);
+                                Launcher.playChannels(context, ch, i);
+                              },
+                              onLongPress: () => Menus.channel(context, ch, i),
                             ),
                           ),
                           Rail(
@@ -144,8 +162,11 @@ class _SearchScreenState extends State<SearchScreen> {
                               width: pw,
                               title: mv[i].name,
                               image: mv[i].poster,
-                              onTap: () => Navigator.of(context)
-                                  .push(MaterialPageRoute(builder: (_) => MovieDetailScreen(movie: mv[i]))),
+                              onTap: () {
+                                AppState.I.addSearch(_ctrl.text);
+                                Menus.openMovie(context, mv[i]);
+                              },
+                              onLongPress: () => Menus.movie(context, mv[i]),
                             ),
                           ),
                           Rail(
@@ -157,8 +178,11 @@ class _SearchScreenState extends State<SearchScreen> {
                               width: pw,
                               title: sr[i].name,
                               image: sr[i].poster,
-                              onTap: () => Navigator.of(context)
-                                  .push(MaterialPageRoute(builder: (_) => SeriesDetailScreen(series: sr[i]))),
+                              onTap: () {
+                                AppState.I.addSearch(_ctrl.text);
+                                Menus.openSeries(context, sr[i]);
+                              },
+                              onLongPress: () => Menus.series(context, sr[i]),
                             ),
                           ),
                           const SizedBox(height: 40),
@@ -167,6 +191,59 @@ class _SearchScreenState extends State<SearchScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _History extends StatelessWidget {
+  final ValueChanged<String> onPick;
+  const _History({required this.onPick});
+
+  @override
+  Widget build(BuildContext context) =>
+      ListenableBuilder(listenable: AppState.I, builder: (context, _) => _build(context));
+
+  Widget _build(BuildContext context) {
+    final h = AppState.I.searchHistory;
+    if (h.isEmpty) return const EmptyState(Icons.search_rounded, 'Cherche une chaîne, un film ou une série.');
+    return ListView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+      children: [
+        Row(
+          children: [
+            const Expanded(
+              child: Text('Recherches récentes', style: TextStyle(fontWeight: FontWeight.w700, color: C.muted)),
+            ),
+            TextButton(onPressed: AppState.I.clearSearchHistory, child: const Text('Effacer')),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final q in h)
+              Focusable(
+                radius: 18,
+                focusScale: 1.04,
+                onTap: () => onPick(q),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  color: C.surface2,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.history_rounded, size: 16, color: C.muted),
+                      const SizedBox(width: 6),
+                      Text(q),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ],
     );
   }
 }

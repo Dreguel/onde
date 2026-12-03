@@ -12,17 +12,19 @@ import 'settings_screen.dart';
 
 class _NavItem {
   final IconData icon;
+  final IconData iconOn;
   final String label;
-  const _NavItem(this.icon, this.label);
+  const _NavItem(this.icon, this.iconOn, this.label);
 }
 
+// TV / tablette : menu latéral avec tout. Téléphone : 4 onglets + icônes en haut.
 const _items = [
-  _NavItem(Icons.home_rounded, 'Accueil'),
-  _NavItem(Icons.live_tv_rounded, 'Direct'),
-  _NavItem(Icons.movie_rounded, 'Films'),
-  _NavItem(Icons.video_library_rounded, 'Séries'),
-  _NavItem(Icons.search_rounded, 'Recherche'),
-  _NavItem(Icons.settings_rounded, 'Réglages'),
+  _NavItem(Icons.home_outlined, Icons.home_rounded, 'Accueil'),
+  _NavItem(Icons.live_tv_outlined, Icons.live_tv_rounded, 'Direct'),
+  _NavItem(Icons.movie_outlined, Icons.movie_rounded, 'Films'),
+  _NavItem(Icons.video_library_outlined, Icons.video_library_rounded, 'Séries'),
+  _NavItem(Icons.search_rounded, Icons.search_rounded, 'Recherche'),
+  _NavItem(Icons.settings_outlined, Icons.settings_rounded, 'Réglages'),
 ];
 
 class Shell extends StatefulWidget {
@@ -42,9 +44,11 @@ class _ShellState extends State<Shell> {
       if (!AppState.I.hasCatalog) AppState.I.loadCatalog();
     });
     // Vérifie s'il existe une nouvelle version (Android uniquement)
-    Future.delayed(const Duration(seconds: 3), () {
-      if (mounted) Updater.checkOnLaunch(context);
-    });
+    if (Updater.supported) {
+      Future.delayed(const Duration(seconds: 4), () {
+        if (mounted) Updater.checkOnLaunch(context);
+      });
+    }
   }
 
   Widget _page() {
@@ -60,63 +64,108 @@ class _ShellState extends State<Shell> {
       case 5:
         return const SettingsScreen();
       default:
-        return HomeScreen(onNavigate: (i) => setState(() => tab = i));
+        return const HomeScreen();
     }
+  }
+
+  void _push(Widget page, String title) {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => Scaffold(
+        appBar: AppBar(title: Text(title), backgroundColor: C.bg),
+        body: page,
+      ),
+    ));
+  }
+
+  Widget _body(AppState s) {
+    if (s.loading && !s.hasCatalog) return const _Loading();
+    if (!s.hasCatalog && s.loadError != null) return _LoadError(error: s.loadError!);
+    return KeyedSubtree(key: ValueKey(tab), child: _page());
   }
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: AppState.I,
-      builder: (context, _) {
-        final s = AppState.I;
-        Widget body;
-        if (s.loading && !s.hasCatalog) {
-          body = const _Loading();
-        } else if (!s.hasCatalog && s.loadError != null) {
-          body = _LoadError(error: s.loadError!);
-        } else {
-          body = KeyedSubtree(key: ValueKey(tab), child: _page());
-        }
-
-        final wrapped = isWide(context)
-            ? Scaffold(
-                body: Row(
-                  children: [
-                    _SideNav(selected: tab, onSelect: (i) => setState(() => tab = i)),
-                    Expanded(child: body),
-                  ],
-                ),
-              )
-            : null;
-        if (wrapped != null) {
-          return PopScope(
-            canPop: tab == 0,
-            onPopInvokedWithResult: (didPop, _) {
-              if (!didPop) setState(() => tab = 0);
-            },
-            child: wrapped,
-          );
-        }
-        return PopScope(
-          canPop: tab == 0,
-          onPopInvokedWithResult: (didPop, _) {
-            if (!didPop) setState(() => tab = 0);
-          },
-          child: Scaffold(
-          body: body,
-          bottomNavigationBar: NavigationBar(
-            backgroundColor: C.surface,
-            indicatorColor: C.accent.withValues(alpha: 0.25),
-            selectedIndex: tab,
-            height: 64,
-            labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-            onDestinationSelected: (i) => setState(() => tab = i),
-            destinations: [for (final it in _items) NavigationDestination(icon: Icon(it.icon), label: it.label)],
-          ),
-        ),
-        );
+    final wide = isWide(context);
+    // Le téléphone n'a que 4 onglets : Recherche et Réglages passent en haut
+    if (!wide && tab > 3) tab = 0;
+    return PopScope(
+      canPop: tab == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) setState(() => tab = 0);
       },
+      child: ListenableBuilder(
+        listenable: AppState.I,
+        builder: (context, _) {
+          final s = AppState.I;
+          final body = _body(s);
+          if (wide) {
+            return Scaffold(
+              body: Row(
+                children: [
+                  _SideNav(selected: tab, onSelect: (i) => setState(() => tab = i)),
+                  Expanded(child: body),
+                ],
+              ),
+            );
+          }
+          final isHome = tab == 0;
+          return Scaffold(
+            extendBodyBehindAppBar: isHome,
+            appBar: AppBar(
+              backgroundColor: isHome ? Colors.transparent : C.bg,
+              surfaceTintColor: Colors.transparent,
+              elevation: 0,
+              scrolledUnderElevation: 0,
+              flexibleSpace: isHome
+                  ? const DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [Color(0xCC000000), Color(0x00000000)],
+                        ),
+                      ),
+                    )
+                  : null,
+              titleSpacing: 16,
+              title: isHome
+                  ? const BrandLogo(size: 28)
+                  : Text(_items[tab].label, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
+              actions: [
+                if (s.refreshing)
+                  const Padding(
+                    padding: EdgeInsets.only(right: 4),
+                    child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                  ),
+                IconButton(
+                  tooltip: 'Recherche',
+                  icon: const Icon(Icons.search_rounded, size: 26),
+                  onPressed: () => _push(const SearchScreen(), 'Recherche'),
+                ),
+                IconButton(
+                  tooltip: 'Réglages',
+                  icon: const Icon(Icons.settings_outlined),
+                  onPressed: () => _push(const SettingsScreen(showHeader: false), 'Réglages'),
+                ),
+                const SizedBox(width: 4),
+              ],
+            ),
+            body: body,
+            bottomNavigationBar: NavigationBar(
+              backgroundColor: const Color(0xF20E0E16),
+              indicatorColor: C.accent.withValues(alpha: 0.28),
+              selectedIndex: tab,
+              height: 64,
+              labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+              onDestinationSelected: (i) => setState(() => tab = i),
+              destinations: [
+                for (final it in _items.take(4))
+                  NavigationDestination(icon: Icon(it.icon), selectedIcon: Icon(it.iconOn), label: it.label),
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 }
@@ -138,13 +187,9 @@ class _SideNav extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(22, 24, 16, 20),
-                child: ShaderMask(
-                  shaderCallback: (r) => const LinearGradient(colors: [C.accent2, C.accent, C.pink]).createShader(r),
-                  child: const Text('UTOPIA',
-                      style: TextStyle(fontSize: 30, fontWeight: FontWeight.w900, letterSpacing: 3, color: Colors.white)),
-                ),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(18, 22, 12, 20),
+                child: BrandLogo(size: 26),
               ),
               for (var i = 0; i < _items.length; i++)
                 Padding(
@@ -155,22 +200,38 @@ class _SideNav extends StatelessWidget {
                     focusScale: 1.03,
                     onTap: () => onSelect(i),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
                       color: i == selected ? C.accent.withValues(alpha: 0.22) : Colors.transparent,
                       child: Row(
                         children: [
-                          Icon(_items[i].icon, color: i == selected ? Colors.white : C.muted),
+                          Icon(i == selected ? _items[i].iconOn : _items[i].icon,
+                              color: i == selected ? Colors.white : C.muted),
                           const SizedBox(width: 14),
-                          Text(
-                            _items[i].label,
-                            style: TextStyle(
-                              fontWeight: FontWeight.w600,
-                              color: i == selected ? Colors.white : C.muted,
+                          Flexible(
+                            child: Text(
+                              _items[i].label,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontWeight: FontWeight.w600,
+                                color: i == selected ? Colors.white : C.muted,
+                              ),
                             ),
                           ),
                         ],
                       ),
                     ),
+                  ),
+                ),
+              const Spacer(),
+              if (AppState.I.refreshing)
+                const Padding(
+                  padding: EdgeInsets.all(18),
+                  child: Row(
+                    children: [
+                      SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+                      SizedBox(width: 10),
+                      Text('Mise à jour…', style: TextStyle(color: C.muted, fontSize: 12)),
+                    ],
                   ),
                 ),
             ],
@@ -190,11 +251,14 @@ class _Loading extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          SizedBox(width: 48, height: 48, child: CircularProgressIndicator(strokeWidth: 3)),
+          BrandLogo(size: 56, withText: false),
+          SizedBox(height: 22),
+          SizedBox(width: 36, height: 36, child: CircularProgressIndicator(strokeWidth: 3)),
           SizedBox(height: 18),
           Text('Chargement des chaînes, films et séries…', style: TextStyle(color: C.muted)),
           SizedBox(height: 4),
-          Text('La première fois, ça peut prendre quelques secondes.', style: TextStyle(color: C.muted, fontSize: 12)),
+          Text('Seulement la première fois : ensuite, ouverture instantanée.',
+              textAlign: TextAlign.center, style: TextStyle(color: C.muted, fontSize: 12)),
         ],
       ),
     );
@@ -219,8 +283,10 @@ class _LoadError extends StatelessWidget {
             const SizedBox(height: 18),
             Wrap(
               spacing: 10,
+              runSpacing: 10,
+              alignment: WrapAlignment.center,
               children: [
-                PillButton(label: 'Réessayer', primary: true, autofocus: true, onTap: AppState.I.loadCatalog),
+                PillButton(label: 'Réessayer', primary: true, autofocus: true, onTap: () => AppState.I.loadCatalog()),
                 PillButton(label: 'Changer de compte', onTap: AppState.I.logout),
               ],
             ),

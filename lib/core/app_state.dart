@@ -231,6 +231,31 @@ class AppState extends ChangeNotifier {
     catalogVersion++;
   }
 
+  /// Pour les tests automatiques : injecte un compte et un catalogue sans réseau.
+  @visibleForTesting
+  void debugSetup({
+    required Account account,
+    required XtreamApi fakeApi,
+    required List<XCategory> liveCats,
+    required List<LiveChannel> live,
+    required List<XCategory> vodCats,
+    required List<Movie> movies,
+    required List<XCategory> seriesCats,
+    required List<Series> series,
+  }) {
+    current = account;
+    api = fakeApi;
+    _raw
+      ..liveCats = liveCats
+      ..live = live
+      ..vodCats = vodCats
+      ..movies = movies
+      ..seriesCats = seriesCats
+      ..series = series;
+    _applyFilter();
+    notifyListeners();
+  }
+
   /// Affiche d'abord le catalogue en cache (instantané), puis le met à jour depuis le serveur.
   Future<void> loadCatalog({bool force = false}) async {
     final a = api;

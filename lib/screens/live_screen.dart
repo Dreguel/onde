@@ -51,7 +51,16 @@ class _LiveScreenState extends State<LiveScreen> {
     ];
   }
 
+  String filter = '';
+
   List<LiveChannel> _channels() {
+    final all = _channelsFor();
+    if (filter.isEmpty) return all;
+    final f = filter.toLowerCase();
+    return all.where((c) => c.name.toLowerCase().contains(f)).toList();
+  }
+
+  List<LiveChannel> _channelsFor() {
     final s = AppState.I;
     switch (selected) {
       case '__all':
@@ -107,6 +116,7 @@ class _LiveScreenState extends State<LiveScreen> {
               )
             : ListView.builder(
                 controller: _scroll,
+                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                 padding: EdgeInsets.fromLTRB(wide ? 16 : 12, 8, wide ? 16 : 12, 40),
                 itemExtent: 74,
                 itemCount: list.length,
@@ -123,12 +133,7 @@ class _LiveScreenState extends State<LiveScreen> {
                         if (f) _onFocusChannel(c);
                       },
                       onTap: () => Launcher.playChannels(context, list, i),
-                      onLongPress: () async {
-                        await AppState.I.toggleFav('live:${c.id}');
-                        if (context.mounted) {
-                          showToast(context, fav ? 'Retirée des favoris' : 'Ajoutée aux favoris');
-                        }
-                      },
+                      onLongPress: () => Menus.channel(context, list, i),
                       child: Container(
                         color: C.surface,
                         padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -207,23 +212,61 @@ class _LiveScreenState extends State<LiveScreen> {
           );
         }
 
-        return SafeArea(
-          bottom: false,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Padding(
-                padding: EdgeInsets.fromLTRB(20, 14, 20, 0),
-                child: Text('TV en direct', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900)),
+        final current = cats.firstWhere((c) => c.key == selected, orElse: () => cats.first);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+              child: Row(
+                children: [
+                  Flexible(
+                    flex: 3,
+                    child: CategoryButton(
+                      label: current.value,
+                      onTap: () async {
+                        final counts = <String, int>{};
+                        for (final c in AppState.I.channels) {
+                          counts[c.categoryId] = (counts[c.categoryId] ?? 0) + 1;
+                        }
+                        final pick = await pickFromList(
+                          context,
+                          title: 'Catégories de chaînes',
+                          items: cats,
+                          selected: selected,
+                          counts: counts,
+                        );
+                        if (pick != null) _select(pick);
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    flex: 2,
+                    child: SizedBox(
+                      height: 42,
+                      child: TextField(
+                        onChanged: (v) => setState(() => filter = v.trim()),
+                        textInputAction: TextInputAction.search,
+                        decoration: const InputDecoration(
+                          hintText: 'Filtrer',
+                          prefixIcon: Icon(Icons.search_rounded, size: 20),
+                          isDense: true,
+                          contentPadding: EdgeInsets.symmetric(vertical: 10),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              CategoryChips(items: cats, selected: selected, onSelect: _select),
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 20),
-                child: Text('Appui long sur une chaîne = favori', style: TextStyle(color: C.muted, fontSize: 12)),
-              ),
-              Expanded(child: channelList),
-            ],
-          ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 2),
+              child: Text('${list.length} chaîne${list.length > 1 ? 's' : ''}  ·  appui long = favori',
+                  style: const TextStyle(color: C.muted, fontSize: 12)),
+            ),
+            Expanded(child: channelList),
+          ],
         );
       },
     );

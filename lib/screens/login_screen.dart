@@ -76,12 +76,15 @@ class _LoginScreenState extends State<LoginScreen> {
         child: SafeArea(
           child: Center(
             child: SingleChildScrollView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               padding: const EdgeInsets.all(24),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 440),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    const Center(child: BrandLogo(size: 84, withText: false)),
+                    const SizedBox(height: 14),
                     const _Logo(),
                     const SizedBox(height: 8),
                     const Text('Ta TV, tes films, tes séries.',

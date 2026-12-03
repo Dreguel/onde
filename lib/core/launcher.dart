@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../player/player_screen.dart';
+import '../screens/details_screens.dart';
+import '../widgets/item_menu.dart';
 import 'app_state.dart';
 import 'models.dart';
 import 'theme.dart';
@@ -115,12 +117,110 @@ class Launcher {
   }
 }
 
+/// Menus d'options (appui long / OK maintenu / touche ☰).
+class Menus {
+  static AppState get _s => AppState.I;
+
+  static void openMovie(BuildContext context, Movie m) =>
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => MovieDetailScreen(movie: m)));
+
+  static void openSeries(BuildContext context, Series s) =>
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => SeriesDetailScreen(series: s)));
+
+  static Future<void> movie(BuildContext context, Movie m) {
+    final key = 'movie:${m.id}';
+    final fav = _s.isFav(key);
+    final watched = _s.isWatched(key);
+    final inProgress = !watched && _s.progressFor(key) != null;
+    return showItemMenu(context, title: m.name, entries: [
+      MenuEntry(Icons.play_arrow_rounded, inProgress ? 'Reprendre' : 'Lecture', () => Launcher.playMovie(context, m)),
+      MenuEntry(Icons.info_outline_rounded, 'Infos', () => openMovie(context, m)),
+      MenuEntry(fav ? Icons.check_rounded : Icons.add_rounded, fav ? 'Retirer de ma liste' : 'Ajouter à ma liste',
+          () => _s.toggleFav(key)),
+      MenuEntry(watched ? Icons.visibility_off_outlined : Icons.check_circle_outline_rounded,
+          watched ? 'Marquer comme non vu' : 'Marquer comme vu',
+          () => _s.markWatched(key, Launcher.movieItem(m).meta, !watched)),
+      if (inProgress)
+        MenuEntry(Icons.remove_circle_outline_rounded, 'Retirer de « Continuer à regarder »',
+            () => _s.removeProgress(key), danger: true),
+    ]);
+  }
+
+  static Future<void> series(BuildContext context, Series x) {
+    final key = 'series:${x.id}';
+    final fav = _s.isFav(key);
+    final inProgress = _s.progress.values.any((v) => v['seriesId'] == x.id && v['done'] != true);
+    return showItemMenu(context, title: x.name, entries: [
+      MenuEntry(Icons.info_outline_rounded, 'Voir les épisodes', () => openSeries(context, x)),
+      MenuEntry(fav ? Icons.check_rounded : Icons.add_rounded, fav ? 'Retirer de ma liste' : 'Ajouter à ma liste',
+          () => _s.toggleFav(key)),
+      if (inProgress)
+        MenuEntry(Icons.remove_circle_outline_rounded, 'Retirer de « Continuer à regarder »',
+            () => _s.removeFromContinue('', {'seriesId': x.id}), danger: true),
+    ]);
+  }
+
+  static Future<void> continueEntry(BuildContext context, String key, Map<String, dynamic> meta) {
+    final isSeries = meta['seriesId'] != null;
+    final favKey = isSeries ? 'series:${meta['seriesId']}' : key;
+    final fav = _s.isFav(favKey);
+    return showItemMenu(context, title: asStr(meta['title']), subtitle: asStr(meta['sub']), entries: [
+      MenuEntry(Icons.play_arrow_rounded, 'Reprendre', () => Launcher.resume(context, key, meta)),
+      MenuEntry(Icons.info_outline_rounded, isSeries ? 'Voir les épisodes' : 'Infos', () {
+        if (isSeries) {
+          final x = Launcher.findSeries(asInt(meta['seriesId']));
+          if (x != null) openSeries(context, x);
+        } else {
+          final m = Launcher.findMovie(asInt(meta['id']));
+          if (m != null) openMovie(context, m);
+        }
+      }),
+      MenuEntry(fav ? Icons.check_rounded : Icons.add_rounded, fav ? 'Retirer de ma liste' : 'Ajouter à ma liste',
+          () => _s.toggleFav(favKey)),
+      MenuEntry(Icons.check_circle_outline_rounded, 'Marquer comme vu', () => _s.markWatched(key, meta, true)),
+      MenuEntry(Icons.remove_circle_outline_rounded, 'Retirer de « Continuer à regarder »',
+          () => _s.removeFromContinue(key, meta), danger: true),
+    ]);
+  }
+
+  static Future<void> channel(BuildContext context, List<LiveChannel> list, int i) {
+    final c = list[i];
+    final key = 'live:${c.id}';
+    final fav = _s.isFav(key);
+    return showItemMenu(context, title: c.name, entries: [
+      MenuEntry(Icons.play_arrow_rounded, 'Regarder', () => Launcher.playChannels(context, list, i)),
+      MenuEntry(fav ? Icons.star_rounded : Icons.star_outline_rounded,
+          fav ? 'Retirer des favoris' : 'Ajouter aux favoris', () => _s.toggleFav(key)),
+    ]);
+  }
+
+  static Future<void> episode(BuildContext context, Series s, SeriesInfo info, Episode e) {
+    final key = 'ep:${e.id}';
+    final watched = _s.isWatched(key);
+    final p = _s.progressFor(key);
+    final started = !watched && p != null && asInt(p['pos']) > 0;
+    return showItemMenu(context, title: Launcher.episodeLabel(e), subtitle: s.name, entries: [
+      MenuEntry(Icons.play_arrow_rounded, started ? 'Reprendre' : 'Lecture',
+          () => Launcher.playEpisode(context, s, info, e)),
+      if (started)
+        MenuEntry(Icons.replay_rounded, 'Lire depuis le début',
+            () => Launcher.playEpisode(context, s, info, e, fromStart: true)),
+      MenuEntry(watched ? Icons.visibility_off_outlined : Icons.check_circle_outline_rounded,
+          watched ? 'Marquer comme non vu' : 'Marquer comme vu',
+          () => _s.markWatched(key, Launcher.episodeItem(s, e).meta, !watched)),
+    ]);
+  }
+}
+
 /// Affiche un chargement pendant une requête ; renvoie null en cas d'erreur.
 Future<T?> withLoading<T>(BuildContext context, Future<T> future) async {
   showDialog(
     context: context,
     barrierDismissible: false,
-    builder: (_) => const Center(child: CircularProgressIndicator(color: Colors.white)),
+    builder: (_) => const PopScope(
+      canPop: false,
+      child: Center(child: CircularProgressIndicator(color: Colors.white)),
+    ),
   );
   try {
     final r = await future;
