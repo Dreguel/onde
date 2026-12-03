@@ -87,7 +87,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     index = widget.index;
     player = Player(
       configuration: PlayerConfiguration(
-        title: 'ONDE',
+        title: 'UTOPIA',
         bufferSize: AppState.I.bufferMb * 1024 * 1024,
       ),
     );
@@ -120,7 +120,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }));
     _subs.add(player.stream.tracks.listen(_applyPreferredTracks));
     _subs.add(player.stream.error.listen((e) {
-      debugPrint('[ONDE] erreur lecteur: $e');
+      debugPrint('[UTOPIA] erreur lecteur: $e');
       // Échec d'ouverture = on relance tout de suite ; sinon seulement si rien n'avance
       final openFailed = e.toLowerCase().contains('failed to open') || e.toLowerCase().contains('http error');
       if (openFailed || DateTime.now().difference(_lastProgressAt) > const Duration(seconds: 3)) {
@@ -173,7 +173,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       try {
         await (player.platform as dynamic).setProperty(e.key, e.value);
       } catch (err) {
-        debugPrint('[ONDE] propriété ${e.key} ignorée: $err');
+        debugPrint('[UTOPIA] propriété ${e.key} ignorée: $err');
       }
     }
   }
@@ -251,7 +251,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final gen = _gen;
     _retrying = true;
     retries++;
-    debugPrint('[ONDE] reconnexion #$retries : $reason');
+    debugPrint('[UTOPIA] reconnexion #$retries : $reason');
     if (retries > 6) {
       setState(() {
         fatalError = reason;

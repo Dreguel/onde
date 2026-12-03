@@ -1,10 +1,21 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../core/theme.dart';
 
+bool _isOkKey(LogicalKeyboardKey k) =>
+    k == LogicalKeyboardKey.select ||
+    k == LogicalKeyboardKey.enter ||
+    k == LogicalKeyboardKey.numpadEnter ||
+    k == LogicalKeyboardKey.gameButtonA;
+
+bool _isMenuKey(LogicalKeyboardKey k) =>
+    k == LogicalKeyboardKey.contextMenu || k == LogicalKeyboardKey.gameButtonY || k == LogicalKeyboardKey.info;
+
 /// Élément cliquable au doigt ET sélectionnable à la télécommande,
 /// avec effet de zoom + contour quand il a le focus.
+/// Si [onLongPress] est fourni : appui long (doigt), OK maintenu ou touche ☰ (télécommande).
 class Focusable extends StatefulWidget {
   final Widget child;
   final VoidCallback? onTap;
@@ -35,51 +46,99 @@ class Focusable extends StatefulWidget {
 
 class _FocusableState extends State<Focusable> {
   bool _focused = false;
+  bool _okDown = false;
+  bool _longFired = false;
+  int _repeats = 0;
+  DateTime _lastTap = DateTime(2000);
+
+  void _tap() {
+    // Anti double-déclenchement (double appui très rapide = une seule ouverture)
+    final now = DateTime.now();
+    if (now.difference(_lastTap) < const Duration(milliseconds: 450)) return;
+    _lastTap = now;
+    widget.onTap?.call();
+  }
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent e) {
+    final k = e.logicalKey;
+    if (widget.onLongPress != null && _isMenuKey(k)) {
+      if (e is KeyDownEvent) widget.onLongPress!();
+      return KeyEventResult.handled;
+    }
+    if (widget.onLongPress == null || !_isOkKey(k)) return KeyEventResult.ignored;
+    // Avec un menu : on attend le relâchement pour distinguer appui court / long
+    if (e is KeyDownEvent) {
+      _okDown = true;
+      _longFired = false;
+      _repeats = 0;
+    } else if (e is KeyRepeatEvent) {
+      _repeats++;
+      if (_okDown && !_longFired && _repeats >= 8) {
+        _longFired = true;
+        widget.onLongPress!();
+      }
+    } else if (e is KeyUpEvent) {
+      if (_okDown && !_longFired) _tap();
+      _okDown = false;
+    }
+    return KeyEventResult.handled;
+  }
 
   @override
   Widget build(BuildContext context) {
-    return FocusableActionDetector(
-      focusNode: widget.focusNode,
-      autofocus: widget.autofocus,
-      actions: {
-        ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) {
-          widget.onTap?.call();
-          return null;
-        }),
-      },
-      onFocusChange: (f) {
-        setState(() => _focused = f);
-        if (f) {
-          Scrollable.ensureVisible(
-            context,
-            alignment: 0.5,
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOutCubic,
-          );
-        }
-        widget.onFocus?.call(f);
-      },
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        onLongPress: widget.onLongPress,
-        child: AnimatedScale(
-          scale: _focused ? widget.focusScale : 1,
-          duration: const Duration(milliseconds: 160),
-          curve: Curves.easeOut,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(widget.radius + 2),
-              border: Border.all(
-                color: _focused && widget.showBorder ? Colors.white : Colors.transparent,
-                width: 2.5,
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: _onKey,
+      child: FocusableActionDetector(
+        focusNode: widget.focusNode,
+        autofocus: widget.autofocus,
+        actions: {
+          ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) {
+            _tap();
+            return null;
+          }),
+        },
+        onFocusChange: (f) {
+          if (!mounted) return;
+          setState(() => _focused = f);
+          if (f) {
+            Scrollable.ensureVisible(
+              context,
+              alignment: 0.5,
+              duration: const Duration(milliseconds: 200),
+              curve: Curves.easeOutCubic,
+            );
+          }
+          widget.onFocus?.call(f);
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap == null ? null : _tap,
+          onLongPress: widget.onLongPress == null
+              ? null
+              : () {
+                  HapticFeedback.mediumImpact();
+                  widget.onLongPress!();
+                },
+          child: AnimatedScale(
+            scale: _focused ? widget.focusScale : 1,
+            duration: const Duration(milliseconds: 150),
+            curve: Curves.easeOut,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(widget.radius + 2),
+                border: Border.all(
+                  color: _focused && widget.showBorder ? Colors.white : Colors.transparent,
+                  width: 2.5,
+                ),
+                boxShadow: _focused
+                    ? [BoxShadow(color: C.accent.withValues(alpha: 0.45), blurRadius: 18, spreadRadius: 1)]
+                    : const [],
               ),
-              boxShadow: _focused
-                  ? [BoxShadow(color: C.accent.withValues(alpha: 0.45), blurRadius: 18, spreadRadius: 1)]
-                  : const [],
+              child: ClipRRect(borderRadius: BorderRadius.circular(widget.radius), child: widget.child),
             ),
-            child: ClipRRect(borderRadius: BorderRadius.circular(widget.radius), child: widget.child),
           ),
         ),
       ),

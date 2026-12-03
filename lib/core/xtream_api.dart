@@ -25,12 +25,12 @@ List<Map<String, dynamic>> _mapList(dynamic decoded) {
   return [];
 }
 
-List<XCategory> _parseCategories(String body) => _mapList(jsonDecode(body)).map(XCategory.fromJson).toList();
-List<LiveChannel> _parseLive(String body) =>
+List<XCategory> parseCategories(String body) => _mapList(jsonDecode(body)).map(XCategory.fromJson).toList();
+List<LiveChannel> parseLive(String body) =>
     _mapList(jsonDecode(body)).map(LiveChannel.fromJson).where((c) => c.id != 0).toList();
-List<Movie> _parseMovies(String body) =>
+List<Movie> parseMovies(String body) =>
     _mapList(jsonDecode(body)).map(Movie.fromJson).where((m) => m.id != 0).toList();
-List<Series> _parseSeries(String body) =>
+List<Series> parseSeries(String body) =>
     _mapList(jsonDecode(body)).map(Series.fromJson).where((s) => s.id != 0).toList();
 
 String _decodeB64(String s) {
@@ -116,17 +116,21 @@ class XtreamApi {
     );
   }
 
-  Future<List<XCategory>> liveCategories() async => compute(_parseCategories, await _get({'action': 'get_live_categories'}));
-  Future<List<XCategory>> vodCategories() async => compute(_parseCategories, await _get({'action': 'get_vod_categories'}));
+  Future<List<XCategory>> liveCategories() async => compute(parseCategories, await _get({'action': 'get_live_categories'}));
+  Future<List<XCategory>> vodCategories() async => compute(parseCategories, await _get({'action': 'get_vod_categories'}));
   Future<List<XCategory>> seriesCategories() async =>
-      compute(_parseCategories, await _get({'action': 'get_series_categories'}));
+      compute(parseCategories, await _get({'action': 'get_series_categories'}));
 
   Future<List<LiveChannel>> liveStreams() async =>
-      compute(_parseLive, await _get({'action': 'get_live_streams'}, timeout: const Duration(seconds: 90)));
+      compute(parseLive, await _get({'action': 'get_live_streams'}, timeout: const Duration(seconds: 90)));
   Future<List<Movie>> vodStreams() async =>
-      compute(_parseMovies, await _get({'action': 'get_vod_streams'}, timeout: const Duration(seconds: 120)));
+      compute(parseMovies, await _get({'action': 'get_vod_streams'}, timeout: const Duration(seconds: 120)));
   Future<List<Series>> seriesList() async =>
-      compute(_parseSeries, await _get({'action': 'get_series'}, timeout: const Duration(seconds: 120)));
+      compute(parseSeries, await _get({'action': 'get_series'}, timeout: const Duration(seconds: 120)));
+
+  /// Réponse brute d'une action (pour le cache disque).
+  Future<String> raw(String action, {Duration timeout = const Duration(seconds: 120)}) =>
+      _get({'action': action}, timeout: timeout);
 
   Future<MovieInfo> movieInfo(int id) async {
     final body = await _get({'action': 'get_vod_info', 'vod_id': '$id'});

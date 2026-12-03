@@ -2,8 +2,8 @@
 """Adapte les dossiers android/ et ios/ générés par `flutter create`.
 
 - Android : Internet, flux http autorisés, Android TV / Fire TV (leanback, banner,
-  pas d'écran tactile requis), nom ONDE, icône, signature fixe si une clé est fournie.
-- iOS : flux http autorisés, nom ONDE, icône, lecture audio en arrière-plan.
+  pas d'écran tactile requis), nom UTOPIA, icône, signature fixe si une clé est fournie.
+- iOS : flux http autorisés, nom UTOPIA, icône, lecture audio en arrière-plan.
 """
 import json
 import os
@@ -15,6 +15,8 @@ from PIL import Image
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ICON = os.path.join(ROOT, "assets", "icon.png")
 BANNER = os.path.join(ROOT, "assets", "banner.png")
+ALT_ICON = os.path.join(ROOT, "assets", "alt_icon.png")
+ALT_BANNER = os.path.join(ROOT, "assets", "alt_banner.png")
 
 
 def read(p):
@@ -39,6 +41,8 @@ def patch_android():
         '    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>\n'
         '    <uses-permission android:name="android.permission.WAKE_LOCK"/>\n'
         '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>\n'
+        '    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>\n'
+        '    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE"/>\n'
         '    <uses-feature android:name="android.software.leanback" android:required="false"/>\n'
         '    <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>\n'
     )
@@ -47,7 +51,7 @@ def patch_android():
 
     def app_attrs(match):
         tag = match.group(0)
-        tag = re.sub(r'android:label="[^"]*"', 'android:label="ONDE"', tag)
+        tag = re.sub(r'android:label="[^"]*"', 'android:label="UTOPIA"', tag)
         for attr in ('android:usesCleartextTraffic="true"', 'android:banner="@drawable/banner"'):
             name = attr.split("=")[0]
             if name not in tag:
@@ -56,29 +60,66 @@ def patch_android():
 
     m = re.sub(r"<application[^>]*>", app_attrs, m, count=1, flags=re.S)
 
-    if "LEANBACK_LAUNCHER" not in m:
-        m = m.replace(
-            '<category android:name="android.intent.category.LAUNCHER"/>',
-            '<category android:name="android.intent.category.LAUNCHER"/>\n'
-            '                <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>',
-            1,
+    # Deux « portes d'entrée » (activity-alias) pour pouvoir changer l'icône depuis les Réglages
+    if "LauncherDefault" not in m:
+        # On retire l'intent-filter MAIN/LAUNCHER de MainActivity…
+        m = re.sub(
+            r"\s*<intent-filter>\s*<action android:name=\"android.intent.action.MAIN\"\s*/>.*?</intent-filter>",
+            "",
+            m,
+            count=1,
+            flags=re.S,
         )
+        def alias(name, icon, banner, enabled):
+            return (
+                f'        <activity-alias\n'
+                f'            android:name=".{name}"\n'
+                f'            android:targetActivity=".MainActivity"\n'
+                f'            android:enabled="{enabled}"\n'
+                f'            android:exported="true"\n'
+                f'            android:label="UTOPIA"\n'
+                f'            android:icon="@mipmap/{icon}"\n'
+                f'            android:roundIcon="@mipmap/{icon}"\n'
+                f'            android:banner="@drawable/{banner}">\n'
+                f'            <intent-filter>\n'
+                f'                <action android:name="android.intent.action.MAIN"/>\n'
+                f'                <category android:name="android.intent.category.LAUNCHER"/>\n'
+                f'                <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>\n'
+                f'            </intent-filter>\n'
+                f'        </activity-alias>\n'
+            )
+        aliases = alias("LauncherDefault", "ic_launcher", "banner", "true") + alias(
+            "LauncherAlt", "ic_launcher_alt", "banner_alt", "false"
+        )
+        # …et on ajoute les alias juste après </activity> (le premier = MainActivity)
+        m = m.replace("</activity>", "</activity>\n" + aliases, 1)
+    if 'android:largeHeap' not in m:
+        m = m.replace("<application", '<application\n        android:largeHeap="true"', 1)
     # Le lecteur gère lui-même l'orientation ; on évite que l'activité redémarre
     write(manifest_p, m)
     print("AndroidManifest.xml OK")
 
-    # Banner Android TV
+    # Bannières Android TV
     drawable = os.path.join(main, "res", "drawable")
     os.makedirs(drawable, exist_ok=True)
     Image.open(BANNER).convert("RGBA").resize((320, 180), Image.LANCZOS).save(os.path.join(drawable, "banner.png"))
+    Image.open(ALT_BANNER).convert("RGBA").resize((320, 180), Image.LANCZOS).save(os.path.join(drawable, "banner_alt.png"))
 
-    # Icônes
+    # Icônes (normale + alternative)
     sizes = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
-    src = Image.open(ICON).convert("RGBA")
-    for dens, px in sizes.items():
-        d = os.path.join(main, "res", f"mipmap-{dens}")
-        os.makedirs(d, exist_ok=True)
-        src.resize((px, px), Image.LANCZOS).save(os.path.join(d, "ic_launcher.png"))
+    for src_path, name in ((ICON, "ic_launcher"), (ALT_ICON, "ic_launcher_alt")):
+        src = Image.open(src_path).convert("RGBA")
+        for dens, px in sizes.items():
+            d = os.path.join(main, "res", f"mipmap-{dens}")
+            os.makedirs(d, exist_ok=True)
+            src.resize((px, px), Image.LANCZOS).save(os.path.join(d, f"{name}.png"))
+    # Pas d'icône adaptative du modèle Flutter qui écraserait la nôtre
+    for d in ("mipmap-anydpi-v26", "mipmap-anydpi"):
+        path = os.path.join(main, "res", d)
+        if os.path.isdir(path):
+            for f in os.listdir(path):
+                if f.startswith("ic_launcher"):
+                    os.remove(os.path.join(path, f))
     print("Icônes Android OK")
     patch_main_activity()
 
@@ -128,7 +169,9 @@ def patch_android():
 MAIN_ACTIVITY = """package com.dreguel.onde
 
 import android.app.PendingIntent
+import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.os.Build
@@ -144,6 +187,15 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "onde/update").setMethodCallHandler { call, result ->
             when (call.method) {
                 "cacheDir" -> result.success(cacheDir.absolutePath)
+                "getIcon" -> result.success(isAltIcon())
+                "setIcon" -> {
+                    try {
+                        setAltIcon(call.argument<Boolean>("alt") == true)
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.error("ICON", e.message, null)
+                    }
+                }
                 "install" -> {
                     val path = call.argument<String>("path")
                     if (path == null) {
@@ -160,6 +212,21 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    private fun alias(name: String) = ComponentName(this, "$packageName.$name")
+
+    private fun isAltIcon(): Boolean =
+        packageManager.getComponentEnabledSetting(alias("LauncherAlt")) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+
+    private fun setAltIcon(alt: Boolean) {
+        val on = PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+        val off = PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+        // On active d'abord la nouvelle porte d'entrée, puis on désactive l'ancienne
+        packageManager.setComponentEnabledSetting(
+            alias(if (alt) "LauncherAlt" else "LauncherDefault"), on, PackageManager.DONT_KILL_APP)
+        packageManager.setComponentEnabledSetting(
+            alias(if (alt) "LauncherDefault" else "LauncherAlt"), off, PackageManager.DONT_KILL_APP)
     }
 
     private fun installApk(file: File) {
@@ -243,25 +310,51 @@ def patch_ios():
         "\t\t<key>NSAllowsArbitraryLoadsForMedia</key>\n\t\t<true/>\n\t</dict>\n"
         "\t<key>UIBackgroundModes</key>\n\t<array>\n\t\t<string>audio</string>\n\t</array>\n"
     )
+    extra += (
+        "\t<key>NSLocalNetworkUsageDescription</key>\n"
+        "\t<string>UTOPIA utilise le réseau local pour trouver tes Chromecast et téléviseurs.</string>\n"
+        "\t<key>NSBonjourServices</key>\n\t<array>\n"
+        "\t\t<string>_googlecast._tcp</string>\n\t\t<string>_CC1AD845._googlecast._tcp</string>\n"
+        "\t</array>\n"
+    )
     if "NSAppTransportSecurity" not in p:
         p = p.replace("<dict>\n", "<dict>\n" + extra, 1)
-    p = re.sub(r"(<key>CFBundleDisplayName</key>\s*<string>)[^<]*(</string>)", r"\1ONDE\2", p)
+    p = re.sub(r"(<key>CFBundleDisplayName</key>\s*<string>)[^<]*(</string>)", r"\1UTOPIA\2", p)
+    p = re.sub(r"(<key>CFBundleName</key>\s*<string>)[^<]*(</string>)", r"\1UTOPIA\2", p)
     write(plist_p, p)
     print("Info.plist OK")
 
-    icons = os.path.join(ios, "Runner", "Assets.xcassets", "AppIcon.appiconset")
+    xc = os.path.join(ios, "Runner", "Assets.xcassets")
+    icons = os.path.join(xc, "AppIcon.appiconset")
     contents_p = os.path.join(icons, "Contents.json")
     if os.path.exists(contents_p):
-        src = Image.open(ICON).convert("RGB")  # iOS refuse la transparence
-        for img in json.loads(read(contents_p)).get("images", []):
-            fn = img.get("filename")
-            if not fn:
-                continue
-            size = float(img["size"].split("x")[0])
-            scale = float(img.get("scale", "1x").rstrip("x"))
-            px = int(round(size * scale))
-            src.resize((px, px), Image.LANCZOS).save(os.path.join(icons, fn))
-        print("Icônes iOS OK")
+        contents = json.loads(read(contents_p))
+        alt_dir = os.path.join(xc, "AppIconAlt.appiconset")
+        os.makedirs(alt_dir, exist_ok=True)
+        for src_path, folder in ((ICON, icons), (ALT_ICON, alt_dir)):
+            src = Image.open(src_path).convert("RGB")  # iOS refuse la transparence
+            for img in contents.get("images", []):
+                fn = img.get("filename")
+                if not fn:
+                    continue
+                size = float(img["size"].split("x")[0])
+                scale = float(img.get("scale", "1x").rstrip("x"))
+                px = int(round(size * scale))
+                src.resize((px, px), Image.LANCZOS).save(os.path.join(folder, fn))
+        write(os.path.join(alt_dir, "Contents.json"), json.dumps(contents, indent=2))
+        print("Icônes iOS OK (normale + alternative)")
+
+    # Déclare l'icône alternative à Xcode
+    pbx = os.path.join(ios, "Runner.xcodeproj", "project.pbxproj")
+    if os.path.exists(pbx):
+        x = read(pbx)
+        if "ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES" not in x:
+            x = x.replace(
+                "ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;",
+                "ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;\n\t\t\t\tASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = AppIconAlt;",
+            )
+            write(pbx, x)
+        print("project.pbxproj OK")
 
 
 if __name__ == "__main__":

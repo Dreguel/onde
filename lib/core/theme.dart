@@ -2,11 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 class C {
-  static const bg = Color(0xFF0A0A0E);
+  static const bg = Color(0xFF08080E);
   static const surface = Color(0xFF15151C);
   static const surface2 = Color(0xFF1F1F29);
-  static const accent = Color(0xFF3B82F6);
-  static const accent2 = Color(0xFF22D3EE);
+  static const accent = Color(0xFF8B5CF6); // violet
+  static const accent2 = Color(0xFF2DD4BF); // turquoise
+  static const pink = Color(0xFFEC4899);
   static const text = Color(0xFFF5F5F7);
   static const muted = Color(0xFF9A9AA8);
   static const danger = Color(0xFFEF4444);
@@ -44,10 +45,12 @@ ThemeData buildTheme() {
 /// Raccourcis télécommande : OK / Entrée / bouton A = activer.
 final Map<ShortcutActivator, Intent> tvShortcuts = {
   ...WidgetsApp.defaultShortcuts,
-  const SingleActivator(LogicalKeyboardKey.select): const ActivateIntent(),
-  const SingleActivator(LogicalKeyboardKey.enter): const ActivateIntent(),
-  const SingleActivator(LogicalKeyboardKey.numpadEnter): const ActivateIntent(),
-  const SingleActivator(LogicalKeyboardKey.gameButtonA): const ActivateIntent(),
+  // includeRepeats: false => garder OK appuyé n'ouvre pas 10 fois la même page
+  const SingleActivator(LogicalKeyboardKey.select, includeRepeats: false): const ActivateIntent(),
+  const SingleActivator(LogicalKeyboardKey.enter, includeRepeats: false): const ActivateIntent(),
+  const SingleActivator(LogicalKeyboardKey.numpadEnter, includeRepeats: false): const ActivateIntent(),
+  const SingleActivator(LogicalKeyboardKey.gameButtonA, includeRepeats: false): const ActivateIntent(),
+  const SingleActivator(LogicalKeyboardKey.space, includeRepeats: false): const ActivateIntent(),
 };
 
 bool isWide(BuildContext context) => MediaQuery.sizeOf(context).width >= 900;

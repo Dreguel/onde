@@ -1,33 +1,72 @@
+import 'dart:async';
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 
 import 'core/app_state.dart';
+import 'core/errors.dart';
 import 'core/theme.dart';
 import 'screens/login_screen.dart';
 import 'screens/shell.dart';
 
 Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  MediaKit.ensureInitialized();
-  await AppState.I.init();
-  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
-    statusBarColor: Colors.transparent,
-    systemNavigationBarColor: C.bg,
-  ));
-  runApp(const OndeApp());
+  runZonedGuarded(() async {
+    WidgetsFlutterBinding.ensureInitialized();
+    await ErrorLog.init();
+
+    FlutterError.onError = (details) {
+      FlutterError.presentError(details);
+      ErrorLog.add(details.exception, details.stack, where: details.library ?? '');
+    };
+    PlatformDispatcher.instance.onError = (error, stack) {
+      ErrorLog.add(error, stack, where: 'plateforme');
+      return true;
+    };
+    // Au lieu d'un écran gris, un petit encart discret si un élément plante
+    ErrorWidget.builder = (details) => Container(
+          color: C.surface,
+          alignment: Alignment.center,
+          padding: const EdgeInsets.all(8),
+          child: const Icon(Icons.error_outline_rounded, color: C.muted, size: 20),
+        );
+
+    // Limite la mémoire des images (les box TV ont peu de RAM)
+    PaintingBinding.instance.imageCache
+      ..maximumSize = 300
+      ..maximumSizeBytes = 80 << 20;
+
+    MediaKit.ensureInitialized();
+    await AppState.I.init();
+    SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.light,
+      systemNavigationBarColor: C.bg,
+    ));
+    runApp(const UtopiaApp());
+  }, (error, stack) => ErrorLog.add(error, stack, where: 'zone'));
 }
 
-class OndeApp extends StatelessWidget {
-  const OndeApp({super.key});
+class UtopiaApp extends StatelessWidget {
+  const UtopiaApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'ONDE',
+      title: 'UTOPIA',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
       shortcuts: tvShortcuts,
+      // Toucher en dehors d'un champ de texte ferme le clavier (iPhone notamment)
+      builder: (context, child) => GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: () {
+          final f = FocusManager.instance.primaryFocus;
+          if (f?.context?.findAncestorWidgetOfExactType<EditableText>() != null) f!.unfocus();
+        },
+        child: child,
+      ),
       home: ListenableBuilder(
         listenable: AppState.I,
         builder: (_, __) => AppState.I.current == null ? const LoginScreen() : const Shell(),

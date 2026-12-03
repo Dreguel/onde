@@ -150,7 +150,7 @@ class SettingsScreen extends StatelessWidget {
               _Section('À propos', [
                 const ListTile(
                   leading: Icon(Icons.info_outline_rounded),
-                  title: Text('ONDE 1.0.$kBuild'),
+                  title: Text('UTOPIA 1.0.$kBuild'),
                   subtitle: Text('Lecteur IPTV Xtream Codes. Aucun contenu fourni : tu utilises ton propre abonnement.'),
                 ),
                 if (Updater.supported)

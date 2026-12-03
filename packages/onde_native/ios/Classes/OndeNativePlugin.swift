@@ -1,0 +1,104 @@
+import AVFoundation
+import AVKit
+import Flutter
+import UIKit
+
+public class OndeNativePlugin: NSObject, FlutterPlugin {
+  public static func register(with registrar: FlutterPluginRegistrar) {
+    let channel = FlutterMethodChannel(name: "onde/native", binaryMessenger: registrar.messenger())
+    registrar.addMethodCallDelegate(OndeNativePlugin(), channel: channel)
+  }
+
+  public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    switch call.method {
+    case "playNative":
+      guard let args = call.arguments as? [String: Any],
+            let urlString = args["url"] as? String,
+            let url = URL(string: urlString) else {
+        result(FlutterError(code: "ARG", message: "url manquante", details: nil))
+        return
+      }
+      let ua = args["userAgent"] as? String ?? ""
+      let start = args["start"] as? Double ?? 0
+      DispatchQueue.main.async {
+        self.present(url: url, userAgent: ua, start: start, result: result)
+      }
+    case "getIcon":
+      result(UIApplication.shared.alternateIconName != nil)
+    case "setIcon":
+      let alt = (call.arguments as? [String: Any])?["alt"] as? Bool ?? false
+      guard UIApplication.shared.supportsAlternateIcons else {
+        result(FlutterError(code: "ICON", message: "Icônes alternatives non supportées", details: nil))
+        return
+      }
+      UIApplication.shared.setAlternateIconName(alt ? "AppIconAlt" : nil) { error in
+        if let error = error {
+          result(FlutterError(code: "ICON", message: error.localizedDescription, details: nil))
+        } else {
+          result(true)
+        }
+      }
+    default:
+      result(FlutterMethodNotImplemented)
+    }
+  }
+
+  private func topController() -> UIViewController? {
+    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+    let windows = scenes.flatMap { $0.windows }
+    var top = (windows.first { $0.isKeyWindow } ?? windows.first)?.rootViewController
+    while let presented = top?.presentedViewController {
+      top = presented
+    }
+    return top
+  }
+
+  /// Lecteur iOS natif : bouton AirPlay intégré, lecture HLS / MP4.
+  private func present(url: URL, userAgent: String, start: Double, result: @escaping FlutterResult) {
+    try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+    try? AVAudioSession.sharedInstance().setActive(true)
+    var options: [String: Any] = [:]
+    if !userAgent.isEmpty {
+      options["AVURLAssetHTTPHeaderFieldsKey"] = ["User-Agent": userAgent]
+    }
+    let asset = AVURLAsset(url: url, options: options)
+    let player = AVPlayer(playerItem: AVPlayerItem(asset: asset))
+    player.allowsExternalPlayback = true
+    player.usesExternalPlaybackWhileExternalScreenIsActive = true
+
+    let controller = OndePlayerController()
+    controller.player = player
+    controller.allowsPictureInPicturePlayback = false
+    controller.modalPresentationStyle = .fullScreen
+    var answered = false
+    controller.onClose = { [weak player] in
+      guard !answered else { return }
+      answered = true
+      let t = player?.currentTime().seconds ?? 0
+      player?.pause()
+      result(t.isFinite ? t : 0)
+    }
+    guard let top = topController() else {
+      result(FlutterError(code: "UI", message: "Écran introuvable", details: nil))
+      return
+    }
+    top.present(controller, animated: true) {
+      if start > 0 {
+        player.seek(to: CMTime(seconds: start, preferredTimescale: 600))
+      }
+      player.play()
+    }
+  }
+}
+
+class OndePlayerController: AVPlayerViewController {
+  var onClose: (() -> Void)?
+
+  override func viewDidDisappear(_ animated: Bool) {
+    super.viewDidDisappear(animated)
+    if isBeingDismissed || presentingViewController == nil {
+      onClose?()
+      onClose = nil
+    }
+  }
+}

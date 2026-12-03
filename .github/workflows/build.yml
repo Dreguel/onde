@@ -1,8 +1,8 @@
-name: Build ONDE
+name: Build UTOPIA
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   workflow_dispatch:
 
 permissions:
@@ -70,7 +70,7 @@ jobs:
           BUILD: ${{ github.run_number }}
           REPO: ${{ github.repository }}
         run: |
-          cp build/app/outputs/flutter-apk/app-release.apk ONDE.apk
+          cp build/app/outputs/flutter-apk/app-release.apk UTOPIA.apk
           python3 - <<'PY'
           import json, os
           msg = (os.environ.get("MSG") or "").strip()
@@ -78,7 +78,7 @@ jobs:
           notes = "\n".join(lines[:12])
           json.dump({
               "build": int(os.environ["BUILD"]),
-              "apk": f"https://github.com/{os.environ['REPO']}/releases/download/latest/ONDE.apk",
+              "apk": f"https://github.com/{os.environ['REPO']}/releases/download/latest/UTOPIA.apk",
               "notes": notes,
           }, open("version.json", "w"), ensure_ascii=False)
           PY
@@ -86,24 +86,24 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ONDE-android
-          path: ONDE.apk
+          name: UTOPIA-android
+          path: UTOPIA.apk
 
       - name: Publier (release "latest")
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: ONDE (dernière version)
+          name: UTOPIA (dernière version)
           prerelease: false
           make_latest: true
           body: |
             Build #${{ github.run_number }} — ${{ github.sha }}
 
             **Fire TV / Android TV** : avec l'appli Downloader, tape
-            `https://github.com/${{ github.repository }}/releases/latest/download/ONDE.apk`
+            `https://github.com/${{ github.repository }}/releases/latest/download/UTOPIA.apk`
           files: |
-            ONDE.apk
+            UTOPIA.apk
             version.json
 
   ios:
@@ -137,16 +137,16 @@ jobs:
         run: |
           mkdir -p Payload
           cp -R build/ios/iphoneos/Runner.app Payload/
-          zip -qr ONDE.ipa Payload
+          zip -qr UTOPIA.ipa Payload
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ONDE-ios
-          path: ONDE.ipa
+          name: UTOPIA-ios
+          path: UTOPIA.ipa
 
       - name: Ajouter l'IPA à la release
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          files: ONDE.ipa
+          files: UTOPIA.ipa

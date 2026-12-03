@@ -218,11 +218,11 @@ class _Logo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ShaderMask(
-      shaderCallback: (r) => const LinearGradient(colors: [C.accent, C.accent2]).createShader(r),
+      shaderCallback: (r) => const LinearGradient(colors: [C.accent2, C.accent, C.pink]).createShader(r),
       child: const Text(
-        'ONDE',
+        'UTOPIA',
         textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 56, fontWeight: FontWeight.w900, letterSpacing: 10, color: Colors.white),
+        style: TextStyle(fontSize: 56, fontWeight: FontWeight.w900, letterSpacing: 6, color: Colors.white),
       ),
     );
   }

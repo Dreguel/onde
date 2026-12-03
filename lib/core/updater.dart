@@ -39,7 +39,7 @@ class Updater {
         return UpdateInfo(build, apk, (j['notes'] as String?) ?? '');
       }
     } catch (e) {
-      debugPrint('[ONDE] vérification de mise à jour impossible : $e');
+      debugPrint('[UTOPIA] vérification de mise à jour impossible : $e');
     }
     return null;
   }
@@ -118,7 +118,7 @@ class _DownloadDialogState extends State<_DownloadDialog> {
     });
     try {
       final dir = await Updater.cacheDir();
-      final file = File('$dir/ONDE-update.apk');
+      final file = File('$dir/utopia-update.apk');
       if (await file.exists()) await file.delete();
       _client = http.Client();
       final res = await _client!.send(http.Request('GET', Uri.parse(widget.info.apkUrl)));
@@ -164,7 +164,7 @@ class _DownloadDialogState extends State<_DownloadDialog> {
               const Padding(
                 padding: EdgeInsets.only(top: 12),
                 child: Text(
-                  "Si Android bloque l'installation, autorise ONDE à installer des applis inconnues "
+                  "Si Android bloque l'installation, autorise UTOPIA à installer des applis inconnues "
                   "(Fire TV : Paramètres › Ma Fire TV › Options pour les développeurs › Installer des applis inconnues).",
                   style: TextStyle(color: C.muted, fontSize: 12),
                 ),

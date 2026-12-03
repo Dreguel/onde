@@ -1,8 +1,11 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'errors.dart';
 import 'models.dart';
 import 'xtream_api.dart';
 
@@ -14,6 +17,45 @@ const userAgentPresets = <String, String>{
   'Navigateur': 'Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36',
   'ExoPlayer': 'ExoPlayerLib/2.19.1',
 };
+
+/// Sections du catalogue : action Xtream -> nom de fichier du cache.
+const _sections = <String, String>{
+  'get_live_categories': 'live_cats',
+  'get_live_streams': 'live',
+  'get_vod_categories': 'vod_cats',
+  'get_vod_streams': 'vod',
+  'get_series_categories': 'series_cats',
+  'get_series': 'series',
+};
+
+class _Catalog {
+  List<XCategory>? liveCats, vodCats, seriesCats;
+  List<LiveChannel>? live;
+  List<Movie>? movies;
+  List<Series>? series;
+}
+
+/// Parsing dans un isolate (les listes peuvent faire des dizaines de milliers d'entrées).
+_Catalog _parseAll(Map<String, String> bodies) {
+  final c = _Catalog();
+  T? safe<T>(T Function() f) {
+    try {
+      return f();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  if (bodies['live_cats'] != null) c.liveCats = safe(() => parseCategories(bodies['live_cats']!));
+  if (bodies['vod_cats'] != null) c.vodCats = safe(() => parseCategories(bodies['vod_cats']!));
+  if (bodies['series_cats'] != null) c.seriesCats = safe(() => parseCategories(bodies['series_cats']!));
+  if (bodies['live'] != null) c.live = safe(() => parseLive(bodies['live']!));
+  if (bodies['vod'] != null) c.movies = safe(() => parseMovies(bodies['vod']!));
+  if (bodies['series'] != null) c.series = safe(() => parseSeries(bodies['series']!));
+  return c;
+}
+
+final _adultRe = RegExp(r'(xxx|adult|adulte|\+ ?18|18 ?\+|porn|for adults|erotic|érotique)', caseSensitive: false);
 
 class AppState extends ChangeNotifier {
   AppState._();
@@ -35,20 +77,28 @@ class AppState extends ChangeNotifier {
   String subtitleLang = ''; // '' = désactivés
   int bufferMb = 64;
   bool hwDecode = true; // décodage matériel (désactiver si image verte/noire)
+  bool hideAdult = true; // masque les catégories adultes
+  int fitMode = 0; // format d'image du lecteur
+  List<String> searchHistory = [];
 
   // Données perso (par compte)
   Set<String> favorites = {};
   Map<String, Map<String, dynamic>> progress = {};
   List<int> recentChannels = [];
 
-  // Catalogue
+  // Catalogue (filtré) + version brute
   bool loading = false;
+  bool refreshing = false; // mise à jour en arrière-plan (catalogue déjà affiché)
   String? loadError;
   List<XCategory> liveCats = [], vodCats = [], seriesCats = [];
   List<LiveChannel> channels = [];
   List<Movie> movies = [];
   List<Series> series = [];
   Map<int, LiveChannel> channelById = {};
+  final _Catalog _raw = _Catalog();
+
+  /// Incrémenté à chaque nouveau catalogue (les écrans recalculent leurs listes).
+  int catalogVersion = 0;
 
   Future<void> init() async {
     _prefs = await SharedPreferences.getInstance();
@@ -65,6 +115,9 @@ class AppState extends ChangeNotifier {
     subtitleLang = _prefs.getString('subtitleLang') ?? '';
     bufferMb = _prefs.getInt('bufferMb') ?? 64;
     hwDecode = _prefs.getBool('hwDecode') ?? true;
+    hideAdult = _prefs.getBool('hideAdult') ?? true;
+    fitMode = _prefs.getInt('fitMode') ?? 0;
+    searchHistory = _prefs.getStringList('searchHistory') ?? [];
     final lastId = _prefs.getString('currentAccount');
     if (lastId != null) {
       for (final a in accounts) {
@@ -108,6 +161,10 @@ class AppState extends ChangeNotifier {
   Future<void> removeAccount(Account a) async {
     accounts.removeWhere((x) => x.id == a.id);
     await _prefs.setString('accounts', jsonEncode(accounts.map((e) => e.toJson()).toList()));
+    try {
+      final d = await _cacheDirFor(a);
+      if (await d.exists()) await d.delete(recursive: true);
+    } catch (_) {}
     if (current?.id == a.id) await logout();
     notifyListeners();
   }
@@ -122,52 +179,134 @@ class AppState extends ChangeNotifier {
   }
 
   void _clearCatalog() {
-    liveCats = [];
-    vodCats = [];
-    seriesCats = [];
-    channels = [];
-    movies = [];
-    series = [];
-    channelById = {};
+    _raw
+      ..liveCats = null
+      ..vodCats = null
+      ..seriesCats = null
+      ..live = null
+      ..movies = null
+      ..series = null;
+    _applyFilter();
     loadError = null;
   }
 
   bool get hasCatalog => channels.isNotEmpty || movies.isNotEmpty || series.isNotEmpty;
 
-  Future<void> loadCatalog() async {
+  // ---------------- Cache disque ----------------
+  static String _hash(String s) {
+    var h = 0x811c9dc5;
+    for (final c in utf8.encode(s)) {
+      h = ((h ^ c) * 0x01000193) & 0xFFFFFFFF;
+    }
+    return h.toRadixString(16);
+  }
+
+  Future<Directory> _cacheDirFor(Account a) async {
+    final base = await getApplicationSupportDirectory();
+    return Directory('${base.path}/catalog/${_hash(a.id)}');
+  }
+
+  void _merge(_Catalog c) {
+    if (c.liveCats != null) _raw.liveCats = c.liveCats;
+    if (c.vodCats != null) _raw.vodCats = c.vodCats;
+    if (c.seriesCats != null) _raw.seriesCats = c.seriesCats;
+    if (c.live != null) _raw.live = c.live;
+    if (c.movies != null) _raw.movies = c.movies;
+    if (c.series != null) _raw.series = c.series;
+    _applyFilter();
+  }
+
+  void _applyFilter() {
+    Set<String> adult(List<XCategory>? cats) =>
+        hideAdult ? (cats ?? []).where((c) => _adultRe.hasMatch(c.name)).map((c) => c.id).toSet() : <String>{};
+    final aLive = adult(_raw.liveCats), aVod = adult(_raw.vodCats), aSer = adult(_raw.seriesCats);
+    liveCats = (_raw.liveCats ?? []).where((c) => !aLive.contains(c.id)).toList();
+    vodCats = (_raw.vodCats ?? []).where((c) => !aVod.contains(c.id)).toList();
+    seriesCats = (_raw.seriesCats ?? []).where((c) => !aSer.contains(c.id)).toList();
+    channels = (_raw.live ?? []).where((c) => !aLive.contains(c.categoryId)).toList()
+      ..sort((x, y) => (x.num == 0 ? 1 << 30 : x.num).compareTo(y.num == 0 ? 1 << 30 : y.num));
+    movies = (_raw.movies ?? []).where((m) => !aVod.contains(m.categoryId)).toList();
+    series = (_raw.series ?? []).where((s) => !aSer.contains(s.categoryId)).toList();
+    channelById = {for (final c in channels) c.id: c};
+    catalogVersion++;
+  }
+
+  /// Affiche d'abord le catalogue en cache (instantané), puis le met à jour depuis le serveur.
+  Future<void> loadCatalog({bool force = false}) async {
     final a = api;
-    if (a == null || loading) return;
-    loading = true;
+    final acc = current;
+    if (a == null || acc == null || loading || refreshing) return;
     loadError = null;
+
+    Directory? dir;
+    try {
+      dir = await _cacheDirFor(acc);
+    } catch (_) {}
+
+    // 1) Cache
+    if (!hasCatalog && !force && dir != null && await dir.exists()) {
+      try {
+        final bodies = <String, String>{};
+        for (final name in _sections.values) {
+          final f = File('${dir.path}/$name.json');
+          if (await f.exists()) bodies[name] = await f.readAsString();
+        }
+        if (bodies.isNotEmpty) {
+          _merge(await compute(_parseAll, bodies));
+          notifyListeners();
+        }
+      } catch (e, st) {
+        ErrorLog.add(e, st, where: 'cache');
+      }
+    }
+
+    // 2) Réseau
+    if (hasCatalog) {
+      refreshing = true;
+    } else {
+      loading = true;
+    }
     notifyListeners();
     try {
-      status ??= await a.authenticate();
-      // Tout en parallèle ; une section qui plante n'empêche pas les autres
-      final results = await Future.wait([
-        a.liveCategories().catchError((_) => <XCategory>[]),
-        a.liveStreams().catchError((_) => <LiveChannel>[]),
-        a.vodCategories().catchError((_) => <XCategory>[]),
-        a.vodStreams().catchError((_) => <Movie>[]),
-        a.seriesCategories().catchError((_) => <XCategory>[]),
-        a.seriesList().catchError((_) => <Series>[]),
-      ]);
-      liveCats = results[0] as List<XCategory>;
-      channels = results[1] as List<LiveChannel>;
-      vodCats = results[2] as List<XCategory>;
-      movies = results[3] as List<Movie>;
-      seriesCats = results[4] as List<XCategory>;
-      series = results[5] as List<Series>;
-      channels.sort((x, y) => (x.num == 0 ? 1 << 30 : x.num).compareTo(y.num == 0 ? 1 << 30 : y.num));
-      channelById = {for (final c in channels) c.id: c};
+      try {
+        status = await a.authenticate();
+      } catch (e) {
+        if (!hasCatalog) rethrow;
+      }
+      final entries = _sections.entries.toList();
+      final results = await Future.wait(entries.map((e) => a.raw(e.key).then<String?>((v) => v).catchError((_) => null)));
+      final bodies = <String, String>{};
+      for (var i = 0; i < entries.length; i++) {
+        final body = results[i];
+        // On ignore les réponses vides/erreurs pour garder le cache
+        if (body != null && body.trim().startsWith('[') || (body != null && body.trim().startsWith('{'))) {
+          bodies[entries[i].value] = body!;
+        }
+      }
+      if (bodies.isNotEmpty) {
+        final parsed = await compute(_parseAll, bodies);
+        _merge(parsed);
+        if (dir != null) {
+          try {
+            await dir.create(recursive: true);
+            for (final e in bodies.entries) {
+              await File('${dir.path}/${e.key}.json').writeAsString(e.value, flush: true);
+            }
+          } catch (e, st) {
+            ErrorLog.add(e, st, where: 'écriture cache');
+          }
+        }
+      }
       if (!hasCatalog) loadError = "Le serveur n'a renvoyé aucun contenu.";
     } catch (e) {
-      loadError = e.toString();
+      if (!hasCatalog) loadError = e.toString();
     }
     loading = false;
+    refreshing = false;
     notifyListeners();
   }
 
-  // ---- Réglages ----
+  // ---------------- Réglages ----------------
   Future<void> setPreferHls(bool v) async {
     preferHls = v;
     await _prefs.setBool('preferHls', v);
@@ -207,7 +346,34 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  // ---- Favoris ----
+  Future<void> setHideAdult(bool v) async {
+    hideAdult = v;
+    await _prefs.setBool('hideAdult', v);
+    _applyFilter();
+    notifyListeners();
+  }
+
+  Future<void> setFitMode(int v) async {
+    fitMode = v;
+    await _prefs.setInt('fitMode', v);
+  }
+
+  Future<void> addSearch(String q) async {
+    final t = q.trim();
+    if (t.length < 2) return;
+    searchHistory.removeWhere((e) => e.toLowerCase() == t.toLowerCase());
+    searchHistory.insert(0, t);
+    if (searchHistory.length > 12) searchHistory = searchHistory.sublist(0, 12);
+    await _prefs.setStringList('searchHistory', searchHistory);
+  }
+
+  Future<void> clearSearchHistory() async {
+    searchHistory = [];
+    await _prefs.remove('searchHistory');
+    notifyListeners();
+  }
+
+  // ---------------- Favoris ----------------
   bool isFav(String key) => favorites.contains(key);
 
   Future<void> toggleFav(String key) async {
@@ -216,7 +382,7 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  // ---- Chaînes récentes ----
+  // ---------------- Chaînes récentes ----------------
   Future<void> pushRecentChannel(int id) async {
     recentChannels.remove(id);
     recentChannels.insert(0, id);
@@ -224,30 +390,12 @@ class AppState extends ChangeNotifier {
     await _prefs.setStringList('recent|$_scope', recentChannels.map((e) => '$e').toList());
   }
 
-  // ---- Reprise de lecture ----
+  // ---------------- Reprise de lecture ----------------
   Map<String, dynamic>? progressFor(String key) => progress[key];
 
-  /// [notify] = false pendant la lecture (évite de reconstruire les écrans
-  /// cachés derrière le lecteur toutes les 10 s).
-  Future<void> saveProgress(String key, Duration pos, Duration dur, Map<String, dynamic> meta,
-      {bool notify = true}) async {
-    if (dur.inSeconds < 60) return;
-    final ratio = pos.inMilliseconds / dur.inMilliseconds;
-    if (ratio > 0.95) {
-      // Terminé : on garde une trace "vu" mais plus dans "continuer"
-      progress[key] = {...meta, 'pos': 0, 'dur': dur.inSeconds, 'done': true, 'at': DateTime.now().millisecondsSinceEpoch};
-    } else if (pos.inSeconds > 20) {
-      progress[key] = {
-        ...meta,
-        'pos': pos.inSeconds,
-        'dur': dur.inSeconds,
-        'done': false,
-        'at': DateTime.now().millisecondsSinceEpoch,
-      };
-    } else {
-      return;
-    }
-    // On limite la taille
+  bool isWatched(String key) => progress[key]?['done'] == true;
+
+  Future<void> _saveProgressMap({bool notify = true}) async {
     if (progress.length > 400) {
       final sorted = progress.entries.toList()..sort((a, b) => asInt(a.value['at']).compareTo(asInt(b.value['at'])));
       for (final e in sorted.take(progress.length - 400)) {
@@ -258,10 +406,47 @@ class AppState extends ChangeNotifier {
     if (notify) notifyListeners();
   }
 
+  /// [notify] = false pendant la lecture (évite de reconstruire les écrans
+  /// cachés derrière le lecteur toutes les 10 s).
+  Future<void> saveProgress(String key, Duration pos, Duration dur, Map<String, dynamic> meta,
+      {bool notify = true}) async {
+    if (dur.inSeconds < 60) return;
+    final ratio = pos.inMilliseconds / dur.inMilliseconds;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (ratio > 0.94) {
+      progress[key] = {...meta, 'pos': 0, 'dur': dur.inSeconds, 'done': true, 'at': now};
+    } else if (pos.inSeconds > 20) {
+      progress[key] = {...meta, 'pos': pos.inSeconds, 'dur': dur.inSeconds, 'done': false, 'at': now};
+    } else {
+      return;
+    }
+    await _saveProgressMap(notify: notify);
+  }
+
+  Future<void> markWatched(String key, Map<String, dynamic> meta, bool watched) async {
+    if (watched) {
+      final old = progress[key] ?? {};
+      progress[key] = {...old, ...meta, 'pos': 0, 'done': true, 'at': DateTime.now().millisecondsSinceEpoch};
+    } else {
+      progress.remove(key);
+    }
+    await _saveProgressMap();
+  }
+
   Future<void> removeProgress(String key) async {
     progress.remove(key);
-    await _prefs.setString('progress|$_scope', jsonEncode(progress));
-    notifyListeners();
+    await _saveProgressMap();
+  }
+
+  /// Retire une entrée de « Continuer à regarder » (pour une série : tous ses épisodes en cours).
+  Future<void> removeFromContinue(String key, Map<String, dynamic> meta) async {
+    final seriesId = meta['seriesId'];
+    if (seriesId != null) {
+      progress.removeWhere((k, v) => v['seriesId'] == seriesId && v['done'] != true);
+    } else {
+      progress.remove(key);
+    }
+    await _saveProgressMap();
   }
 
   List<MapEntry<String, Map<String, dynamic>>> get continueWatching {

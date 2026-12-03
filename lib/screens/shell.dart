@@ -141,9 +141,9 @@ class _SideNav extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.fromLTRB(22, 24, 16, 20),
                 child: ShaderMask(
-                  shaderCallback: (r) => const LinearGradient(colors: [C.accent, C.accent2]).createShader(r),
-                  child: const Text('ONDE',
-                      style: TextStyle(fontSize: 30, fontWeight: FontWeight.w900, letterSpacing: 6, color: Colors.white)),
+                  shaderCallback: (r) => const LinearGradient(colors: [C.accent2, C.accent, C.pink]).createShader(r),
+                  child: const Text('UTOPIA',
+                      style: TextStyle(fontSize: 30, fontWeight: FontWeight.w900, letterSpacing: 3, color: Colors.white)),
                 ),
               ),
               for (var i = 0; i < _items.length; i++)
