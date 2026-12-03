@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../core/app_state.dart';
+import '../core/launcher.dart';
 import '../core/theme.dart';
+import '../core/updater.dart';
 import '../widgets/common.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -145,12 +147,26 @@ class SettingsScreen extends StatelessWidget {
                   onTap: () => s.setAudioPref('', ''),
                 ),
               ]),
-              _Section('À propos', const [
-                ListTile(
+              _Section('À propos', [
+                const ListTile(
                   leading: Icon(Icons.info_outline_rounded),
-                  title: Text('ONDE 1.0'),
+                  title: Text('ONDE 1.0.$kBuild'),
                   subtitle: Text('Lecteur IPTV Xtream Codes. Aucun contenu fourni : tu utilises ton propre abonnement.'),
                 ),
+                if (Updater.supported)
+                  ListTile(
+                    leading: const Icon(Icons.system_update_rounded),
+                    title: const Text('Rechercher une mise à jour'),
+                    onTap: () async {
+                      final info = await withLoading(context, Updater.check());
+                      if (!context.mounted) return;
+                      if (info == null) {
+                        showToast(context, "Tu as déjà la dernière version");
+                      } else {
+                        await Updater.offer(context, info);
+                      }
+                    },
+                  ),
               ]),
               const SizedBox(height: 40),
             ],

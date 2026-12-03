@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/app_state.dart';
 import '../core/theme.dart';
+import '../core/updater.dart';
 import '../widgets/common.dart';
 import 'catalog_screen.dart';
 import 'home_screen.dart';
@@ -39,6 +40,10 @@ class _ShellState extends State<Shell> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!AppState.I.hasCatalog) AppState.I.loadCatalog();
+    });
+    // Vérifie s'il existe une nouvelle version (Android uniquement)
+    Future.delayed(const Duration(seconds: 3), () {
+      if (mounted) Updater.checkOnLaunch(context);
     });
   }
 

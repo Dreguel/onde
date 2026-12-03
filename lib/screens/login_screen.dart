@@ -4,6 +4,7 @@ import '../core/app_state.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
+import '../widgets/tv_text_field.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -135,7 +136,8 @@ class _LoginScreenState extends State<LoginScreen> {
                         onTap: () => setState(() => _showForm = true),
                       ),
                     ] else ...[
-                      TextField(
+                      TvTextField(
+                        child: TextField(
                         controller: _server,
                         autofocus: true,
                         keyboardType: TextInputType.url,
@@ -145,16 +147,18 @@ class _LoginScreenState extends State<LoginScreen> {
                           hintText: 'http://exemple.com:8080',
                           prefixIcon: Icon(Icons.dns_outlined),
                         ),
-                      ),
+                      )),
                       const SizedBox(height: 12),
-                      TextField(
+                      TvTextField(
+                        child: TextField(
                         controller: _user,
                         textInputAction: TextInputAction.next,
                         autocorrect: false,
                         decoration: const InputDecoration(labelText: 'Identifiant', prefixIcon: Icon(Icons.person_outline)),
-                      ),
+                      )),
                       const SizedBox(height: 12),
-                      TextField(
+                      TvTextField(
+                        child: TextField(
                         controller: _pass,
                         obscureText: _hidePass,
                         textInputAction: TextInputAction.next,
@@ -167,9 +171,10 @@ class _LoginScreenState extends State<LoginScreen> {
                             onPressed: () => setState(() => _hidePass = !_hidePass),
                           ),
                         ),
-                      ),
+                      )),
                       const SizedBox(height: 12),
-                      TextField(
+                      TvTextField(
+                        child: TextField(
                         controller: _name,
                         textInputAction: TextInputAction.done,
                         onSubmitted: (_) => _submit(),
@@ -177,7 +182,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           labelText: 'Nom du compte (facultatif)',
                           prefixIcon: Icon(Icons.label_outline),
                         ),
-                      ),
+                      )),
                       const SizedBox(height: 20),
                       _busy
                           ? const Center(child: CircularProgressIndicator())

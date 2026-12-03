@@ -58,10 +58,31 @@ jobs:
         run: flutter analyze --no-fatal-infos --no-fatal-warnings lib
 
       - name: Compiler l'APK
-        run: flutter build apk --release
+        run: |
+          flutter build apk --release \
+            --build-name=1.0.${{ github.run_number }} \
+            --build-number=${{ github.run_number }} \
+            --dart-define=BUILD_NUMBER=${{ github.run_number }}
 
-      - name: Renommer
-        run: cp build/app/outputs/flutter-apk/app-release.apk ONDE.apk
+      - name: Renommer + fichier de version
+        env:
+          MSG: ${{ github.event.head_commit.message }}
+          BUILD: ${{ github.run_number }}
+          REPO: ${{ github.repository }}
+        run: |
+          cp build/app/outputs/flutter-apk/app-release.apk ONDE.apk
+          python3 - <<'PY'
+          import json, os
+          msg = (os.environ.get("MSG") or "").strip()
+          lines = [l for l in msg.splitlines() if l.strip() and not l.startswith(("Co-Authored-By", "Claude-Session"))]
+          notes = "\n".join(lines[:12])
+          json.dump({
+              "build": int(os.environ["BUILD"]),
+              "apk": f"https://github.com/{os.environ['REPO']}/releases/download/latest/ONDE.apk",
+              "notes": notes,
+          }, open("version.json", "w"), ensure_ascii=False)
+          PY
+          cat version.json
 
       - uses: actions/upload-artifact@v4
         with:
@@ -81,7 +102,9 @@ jobs:
 
             **Fire TV / Android TV** : avec l'appli Downloader, tape
             `https://github.com/${{ github.repository }}/releases/latest/download/ONDE.apk`
-          files: ONDE.apk
+          files: |
+            ONDE.apk
+            version.json
 
   ios:
     name: IPA iPhone / iPad (non signée)
@@ -105,7 +128,10 @@ jobs:
       - name: Compiler
         run: |
           flutter pub get
-          flutter build ios --release --no-codesign
+          flutter build ios --release --no-codesign \
+            --build-name=1.0.${{ github.run_number }} \
+            --build-number=${{ github.run_number }} \
+            --dart-define=BUILD_NUMBER=${{ github.run_number }}
 
       - name: Créer l'IPA
         run: |

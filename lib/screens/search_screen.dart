@@ -7,6 +7,7 @@ import '../core/launcher.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
+import '../widgets/tv_text_field.dart';
 import 'details_screens.dart';
 
 const _accents = {
@@ -91,7 +92,8 @@ class _SearchScreenState extends State<SearchScreen> {
         children: [
           Padding(
             padding: EdgeInsets.fromLTRB(wide ? 28 : 20, 20, wide ? 28 : 20, 8),
-            child: TextField(
+            child: TvTextField(
+              child: TextField(
               controller: _ctrl,
               autofocus: !wide,
               onChanged: _onChanged,
@@ -110,7 +112,7 @@ class _SearchScreenState extends State<SearchScreen> {
                           _run('');
                         },
                       ),
-              ),
+              )),
             ),
           ),
           Expanded(

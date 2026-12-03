@@ -38,6 +38,7 @@ def patch_android():
         '    <uses-permission android:name="android.permission.INTERNET"/>\n'
         '    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>\n'
         '    <uses-permission android:name="android.permission.WAKE_LOCK"/>\n'
+        '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>\n'
         '    <uses-feature android:name="android.software.leanback" android:required="false"/>\n'
         '    <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>\n'
     )
@@ -79,6 +80,7 @@ def patch_android():
         os.makedirs(d, exist_ok=True)
         src.resize((px, px), Image.LANCZOS).save(os.path.join(d, "ic_launcher.png"))
     print("Icônes Android OK")
+    patch_main_activity()
 
     # Signature : seulement si une clé est fournie par les secrets GitHub
     # (ONDE_KEYSTORE_PATH / ONDE_KEYSTORE_PASSWORD). Sinon, clé de debug.
@@ -121,6 +123,113 @@ def patch_android():
         g = g.replace("signingConfig signingConfigs.debug", "signingConfig signingConfigs.release")
         write(groovy, g)
     print("Signature Android OK")
+
+
+MAIN_ACTIVITY = """package com.dreguel.onde
+
+import android.app.PendingIntent
+import android.content.Intent
+import android.content.pm.PackageInstaller
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+import java.io.File
+
+class MainActivity : FlutterActivity() {
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "onde/update").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "cacheDir" -> result.success(cacheDir.absolutePath)
+                "install" -> {
+                    val path = call.argument<String>("path")
+                    if (path == null) {
+                        result.error("ARG", "path manquant", null)
+                    } else {
+                        try {
+                            installApk(File(path))
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.error("INSTALL", e.message, null)
+                        }
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    private fun installApk(file: File) {
+        if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+            try {
+                startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+            } catch (e: Exception) {
+                // Certains appareils (Fire TV) n'ont pas cet écran : Android demandera lui-même
+            }
+        }
+        val installer = packageManager.packageInstaller
+        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+        val sessionId = installer.createSession(params)
+        val session = installer.openSession(sessionId)
+        try {
+            file.inputStream().use { input ->
+                session.openWrite("onde.apk", 0, file.length()).use { output ->
+                    input.copyTo(output)
+                    session.fsync(output)
+                }
+            }
+            val intent = Intent(this, MainActivity::class.java).setAction(ACTION_STATUS)
+            var flags = PendingIntent.FLAG_UPDATE_CURRENT
+            if (Build.VERSION.SDK_INT >= 31) flags = flags or PendingIntent.FLAG_MUTABLE
+            val pending = PendingIntent.getActivity(this, 0, intent, flags)
+            session.commit(pending.intentSender)
+        } finally {
+            session.close()
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action != ACTION_STATUS) return
+        val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -999)
+        if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+            @Suppress("DEPRECATION")
+            val confirm: Intent? = if (Build.VERSION.SDK_INT >= 33) {
+                intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+            } else {
+                intent.getParcelableExtra(Intent.EXTRA_INTENT)
+            }
+            if (confirm != null) {
+                confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(confirm)
+            }
+        }
+    }
+
+    companion object {
+        const val ACTION_STATUS = "com.dreguel.onde.INSTALL_STATUS"
+    }
+}
+"""
+
+
+def patch_main_activity():
+    base = os.path.join(ROOT, "android", "app", "src", "main")
+    found = None
+    for d, _, files in os.walk(base):
+        for f in files:
+            if f in ("MainActivity.kt", "MainActivity.java"):
+                found = os.path.join(d, f)
+    if found is None:
+        sys.exit("MainActivity introuvable")
+    if found.endswith(".java"):
+        os.remove(found)
+        found = found[:-5] + ".kt"
+    write(found, MAIN_ACTIVITY)
+    print("MainActivity (installeur de mises à jour) OK :", os.path.relpath(found, ROOT))
 
 
 def patch_ios():
