@@ -304,9 +304,9 @@ class AppState extends ChangeNotifier {
       for (var i = 0; i < entries.length; i++) {
         final body = results[i];
         // On ignore les réponses vides/erreurs pour garder le cache
-        if (body != null && body.trim().startsWith('[') || (body != null && body.trim().startsWith('{'))) {
-          bodies[entries[i].value] = body!;
-        }
+        if (body == null) continue;
+        final t = body.trimLeft();
+        if (t.startsWith('[') || t.startsWith('{')) bodies[entries[i].value] = body;
       }
       if (bodies.isNotEmpty) {
         final parsed = await compute(_parseAll, bodies);

@@ -1,3 +1,4 @@
+// ignore_for_file: invalid_use_of_visible_for_testing_member, invalid_use_of_protected_member
 // Tests automatiques : chaque écran est affiché à plusieurs tailles d'appareil
 // (petit iPhone, grand téléphone, paysage, tablette, Fire TV, TV 4K).
 // Un texte qui déborde, une erreur d'affichage ou un plantage = test en échec.

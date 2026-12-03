@@ -20,6 +20,10 @@ dependencies:
   onde_native:
     path: packages/onde_native
 
+# Le paquet « cast » a été écrit pour l'API de bonsoir 5.x
+dependency_overrides:
+  bonsoir: '>=5.1.0 <6.0.0'
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
