@@ -294,7 +294,7 @@ void main() {
         await settle(tester, 2);
         await tester.tap(find.text('Saison 3').last);
         await settle(tester);
-        expect(find.text('Saison 3'), findsOneWidget);
+        expect(find.text('Saison 3', skipOffstage: false), findsOneWidget);
       });
 
       testWidgets('appli complète + navigation', (tester) async {
@@ -331,8 +331,11 @@ void main() {
           await settle(tester, 2);
           await tester.longPress(card);
           await settle(tester);
-          expect(find.textContaining('Retirer de « Continuer'), findsOneWidget);
-          await tester.tap(find.text('Marquer comme vu'));
+          expect(find.textContaining('Retirer de « Continuer', skipOffstage: false), findsOneWidget);
+          final seen = find.text('Marquer comme vu', skipOffstage: false);
+          await tester.ensureVisible(seen);
+          await settle(tester, 2);
+          await tester.tap(seen);
           await settle(tester);
           // Recherche et réglages depuis la barre du haut
           await tester.tap(find.byTooltip('Recherche'));
