@@ -101,7 +101,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                   maxCrossAxisExtent: pw + 16,
                   mainAxisSpacing: 14,
                   crossAxisSpacing: 14,
-                  childAspectRatio: pw / (pw * 1.5 + 44),
+                  childAspectRatio: pw / (pw * 1.5 + 50),
                 ),
                 itemCount: items.length,
                 itemBuilder: (_, i) => PosterCard(
@@ -117,7 +117,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
           return Row(
             children: [
               SizedBox(
-                width: 250,
+                width: 200,
                 child: FocusTraversalGroup(
                   child: _CategoryList(cats: cats, selected: selected, onSelect: _select),
                 ),

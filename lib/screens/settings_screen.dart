@@ -112,6 +112,13 @@ class SettingsScreen extends StatelessWidget {
                     s.setUserAgent,
                   ),
                 ),
+                SwitchListTile(
+                  secondary: const Icon(Icons.developer_board_rounded),
+                  title: const Text('Décodage matériel'),
+                  subtitle: const Text("Plus fluide. Désactive-le si l'image est verte, noire ou saccadée"),
+                  value: s.hwDecode,
+                  onChanged: s.setHwDecode,
+                ),
                 ListTile(
                   leading: const Icon(Icons.memory_rounded),
                   title: const Text('Mémoire tampon'),

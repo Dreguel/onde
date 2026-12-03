@@ -63,7 +63,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final s = AppState.I;
     final pw = posterWidth(context);
-    final posterH = pw * 1.5 + 56;
+    final posterH = pw * 1.5 + 64;
     final wideW = isWide(context) ? 300.0 : 220.0;
     final wideH = wideW * 9 / 16 + 64;
 
@@ -213,7 +213,7 @@ class _Hero extends StatelessWidget {
       image = s.backdrop.isNotEmpty ? s.backdrop : s.poster;
       meta = ['Série', if (s.year.isNotEmpty) s.year, if (s.genre.isNotEmpty) s.genre].join('  ·  ');
     }
-    final h = wide ? 440.0 : 420.0;
+    final h = wide ? math.min(420.0, MediaQuery.sizeOf(context).height * 0.72) : 420.0;
     return SizedBox(
       height: h,
       child: Stack(

@@ -168,7 +168,7 @@ class _LiveScreenState extends State<LiveScreen> {
           return Row(
             children: [
               SizedBox(
-                width: 250,
+                width: 200,
                 child: Container(
                   color: const Color(0xFF101016),
                   child: FocusTraversalGroup(
@@ -201,7 +201,8 @@ class _LiveScreenState extends State<LiveScreen> {
                 ),
               ),
               Expanded(child: SafeArea(left: false, right: false, child: FocusTraversalGroup(child: channelList))),
-              SizedBox(width: 340, child: _InfoPanel(channel: focused, epg: epg, loading: epgLoading)),
+              if (MediaQuery.sizeOf(context).width >= 940)
+                SizedBox(width: 260, child: _InfoPanel(channel: focused, epg: epg, loading: epgLoading)),
             ],
           );
         }
@@ -241,7 +242,7 @@ class _InfoPanel extends StatelessWidget {
     final c = channel;
     return Container(
       color: const Color(0xFF101016),
-      padding: const EdgeInsets.fromLTRB(20, 28, 20, 20),
+      padding: const EdgeInsets.fromLTRB(16, 24, 16, 16),
       child: c == null
           ? const EmptyState(Icons.tv_rounded, 'Sélectionne une chaîne pour voir le programme.')
           : ListenableBuilder(
@@ -252,7 +253,7 @@ class _InfoPanel extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Container(
-                      height: 100,
+                      height: 80,
                       width: double.infinity,
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(color: C.surface2, borderRadius: BorderRadius.circular(10)),

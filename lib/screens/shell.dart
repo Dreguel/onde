@@ -74,17 +74,31 @@ class _ShellState extends State<Shell> {
           body = KeyedSubtree(key: ValueKey(tab), child: _page());
         }
 
-        if (isWide(context)) {
-          return Scaffold(
-            body: Row(
-              children: [
-                _SideNav(selected: tab, onSelect: (i) => setState(() => tab = i)),
-                Expanded(child: body),
-              ],
-            ),
+        final wrapped = isWide(context)
+            ? Scaffold(
+                body: Row(
+                  children: [
+                    _SideNav(selected: tab, onSelect: (i) => setState(() => tab = i)),
+                    Expanded(child: body),
+                  ],
+                ),
+              )
+            : null;
+        if (wrapped != null) {
+          return PopScope(
+            canPop: tab == 0,
+            onPopInvokedWithResult: (didPop, _) {
+              if (!didPop) setState(() => tab = 0);
+            },
+            child: wrapped,
           );
         }
-        return Scaffold(
+        return PopScope(
+          canPop: tab == 0,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) setState(() => tab = 0);
+          },
+          child: Scaffold(
           body: body,
           bottomNavigationBar: NavigationBar(
             backgroundColor: C.surface,
@@ -95,6 +109,7 @@ class _ShellState extends State<Shell> {
             onDestinationSelected: (i) => setState(() => tab = i),
             destinations: [for (final it in _items) NavigationDestination(icon: Icon(it.icon), label: it.label)],
           ),
+        ),
         );
       },
     );
@@ -110,7 +125,7 @@ class _SideNav extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 210,
+      width: 180,
       color: C.surface,
       child: SafeArea(
         right: false,
@@ -119,7 +134,7 @@ class _SideNav extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(24, 28, 20, 28),
+                padding: const EdgeInsets.fromLTRB(22, 24, 16, 20),
                 child: ShaderMask(
                   shaderCallback: (r) => const LinearGradient(colors: [C.accent, C.accent2]).createShader(r),
                   child: const Text('ONDE',
@@ -128,7 +143,7 @@ class _SideNav extends StatelessWidget {
               ),
               for (var i = 0; i < _items.length; i++)
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
                   child: Focusable(
                     autofocus: i == selected,
                     radius: 10,

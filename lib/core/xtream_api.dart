@@ -68,10 +68,11 @@ class XtreamApi {
     });
   }
 
-  Future<String> _get(Map<String, String> params, {Duration timeout = const Duration(seconds: 45)}) async {
+  Future<String> _get(Map<String, String> params,
+      {Duration timeout = const Duration(seconds: 45), int attempts = 3}) async {
     Object? lastError;
-    // 3 tentatives : les serveurs Xtream sont souvent capricieux
-    for (var attempt = 0; attempt < 3; attempt++) {
+    // Plusieurs tentatives : les serveurs Xtream sont souvent capricieux
+    for (var attempt = 0; attempt < attempts; attempt++) {
       try {
         final res = await _client.get(_api(params), headers: headers).timeout(timeout);
         if (res.statusCode == 200) {
@@ -86,13 +87,13 @@ class XtreamApi {
       } catch (e) {
         lastError = e;
       }
-      await Future.delayed(Duration(milliseconds: 600 * (attempt + 1)));
+      if (attempt < attempts - 1) await Future.delayed(Duration(milliseconds: 600 * (attempt + 1)));
     }
     throw XtreamException('Impossible de joindre le serveur : $lastError');
   }
 
   Future<AccountStatus> authenticate() async {
-    final body = await _get({}, timeout: const Duration(seconds: 25));
+    final body = await _get({}, timeout: const Duration(seconds: 15), attempts: 2);
     dynamic decoded;
     try {
       decoded = jsonDecode(body);

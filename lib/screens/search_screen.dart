@@ -82,7 +82,7 @@ class _SearchScreenState extends State<SearchScreen> {
   @override
   Widget build(BuildContext context) {
     final pw = posterWidth(context);
-    final posterH = pw * 1.5 + 56;
+    final posterH = pw * 1.5 + 64;
     final wide = isWide(context);
     return SafeArea(
       bottom: false,

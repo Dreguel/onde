@@ -55,6 +55,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
   DateTime _openedAt = DateTime.now();
   Duration _lastPos = Duration.zero;
   Duration? _pendingSeek;
+  int _gen = 0; // change à chaque nouveau contenu : annule les reconnexions en cours
+  ScrollController? _channelScroll;
   Timer? _watchdog;
   Timer? _saveTimer;
 
@@ -89,7 +91,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
         bufferSize: AppState.I.bufferMb * 1024 * 1024,
       ),
     );
-    controller = VideoController(player);
+    controller = VideoController(
+      player,
+      configuration: VideoControllerConfiguration(enableHardwareAcceleration: AppState.I.hwDecode),
+    );
     _configured = _configureNative();
 
     _subs.add(player.stream.position.listen(_onPosition));
@@ -116,8 +121,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _subs.add(player.stream.tracks.listen(_applyPreferredTracks));
     _subs.add(player.stream.error.listen((e) {
       debugPrint('[ONDE] erreur lecteur: $e');
-      // Une erreur alors que rien n'avance = vrai problème
-      if (DateTime.now().difference(_lastProgressAt) > const Duration(seconds: 3)) {
+      // Échec d'ouverture = on relance tout de suite ; sinon seulement si rien n'avance
+      final openFailed = e.toLowerCase().contains('failed to open') || e.toLowerCase().contains('http error');
+      if (openFailed || DateTime.now().difference(_lastProgressAt) > const Duration(seconds: 3)) {
         _recover(e);
       }
     }));
@@ -135,7 +141,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       } else if (hasNext) {
         _playNext();
       } else {
-        _saveProgress();
+        _saveProgress(notify: true);
         if (mounted) Navigator.of(context).maybePop();
       }
     }));
@@ -180,6 +186,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
   Future<void> _openCurrent() async {
     await _configured;
     if (!mounted) return;
+    _gen++;
+    _retrying = false;
     urlIndex = 0;
     retries = 0;
     _tracksApplied = false;
@@ -240,6 +248,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   /// Reconnexion automatique : on relance, puis on alterne les formats (TS / HLS).
   Future<void> _recover(String reason) async {
     if (!mounted || _retrying || fatalError != null) return;
+    final gen = _gen;
     _retrying = true;
     retries++;
     debugPrint('[ONDE] reconnexion #$retries : $reason');
@@ -259,13 +268,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
     } catch (_) {}
     await Future.delayed(Duration(milliseconds: 700 * math.min(retries, 4)));
     if (!mounted) return;
+    if (gen != _gen) return; // l'utilisateur a changé de chaîne entre-temps
+    _tracksApplied = false;
     if (resumeAt != null && resumeAt > Duration.zero) _pendingSeek = resumeAt;
     _lastProgressAt = DateTime.now();
     _openedAt = DateTime.now();
     try {
       await player.open(_media(), play: true);
     } catch (_) {}
-    _retrying = false;
+    if (gen == _gen) _retrying = false;
   }
 
   void _retryManually() {
@@ -299,12 +310,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
   }
 
-  void _saveProgress() {
+  void _saveProgress({bool notify = false}) {
     if (isLive) return;
     final dur = player.state.duration;
     final pos = player.state.position;
     if (dur <= Duration.zero || pos <= Duration.zero) return;
-    AppState.I.saveProgress(item.key, pos, dur, item.meta);
+    final key = item.key, meta = item.meta;
+    // Différé : on ne doit pas rafraîchir d'autres écrans pendant la fermeture du lecteur
+    Future.microtask(() => AppState.I.saveProgress(key, pos, dur, meta, notify: notify));
   }
 
   // ---------- Navigation dans la playlist ----------
@@ -322,6 +335,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
     setState(() => index = (index + delta) % n);
     _openCurrent();
     _showControls();
+  }
+
+  void _openChannels() {
+    _channelScroll?.dispose();
+    _channelScroll = ScrollController(initialScrollOffset: math.max(0.0, (index - 3) * 64.0));
+    setState(() => showChannels = true);
   }
 
   void _jumpTo(int i) {
@@ -462,7 +481,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       }
       if (k == LogicalKeyboardKey.arrowLeft) {
         if (isLive) {
-          setState(() => showChannels = true);
+          _openChannels();
         } else {
           _seekBy(const Duration(seconds: -10));
           _showControls(focus: seekFocus);
@@ -613,7 +632,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   @override
   void dispose() {
-    _saveProgress();
+    _saveProgress(notify: true);
+    _channelScroll?.dispose();
     for (final s in _subs) {
       s.cancel();
     }
@@ -930,7 +950,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                         _CtrlChip(
                           icon: Icons.list_rounded,
                           label: 'Chaînes',
-                          onTap: () => setState(() => showChannels = true),
+                          onTap: () => _openChannels(),
                         ),
                       if (isLive)
                         _CtrlChip(
@@ -959,7 +979,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   Widget _buildNextCard() {
     final next = widget.playlist[index + 1];
-    final remaining = player.state.duration - player.state.position;
     return Positioned(
       right: 32,
       bottom: controlsVisible ? 150 : 40,
@@ -977,8 +996,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text('Épisode suivant dans ${math.max(0, remaining.inSeconds)} s',
-                  style: const TextStyle(color: C.muted, fontSize: 12)),
+              StreamBuilder<Duration>(
+                stream: player.stream.position,
+                initialData: player.state.position,
+                builder: (_, snap) {
+                  final left = player.state.duration - (snap.data ?? Duration.zero);
+                  return Text('Épisode suivant dans ${math.max(0, left.inSeconds)} s',
+                      style: const TextStyle(color: C.muted, fontSize: 12));
+                },
+              ),
               const SizedBox(height: 4),
               Text(next.subtitle.isNotEmpty ? next.subtitle : next.title,
                   maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
@@ -1025,7 +1051,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   ),
                   Expanded(
                     child: ListView.builder(
-                      controller: ScrollController(initialScrollOffset: math.max(0, (index - 3) * itemH)),
+                      controller: _channelScroll,
                       itemExtent: itemH,
                       itemCount: widget.playlist.length,
                       itemBuilder: (_, i) {
@@ -1315,6 +1341,12 @@ class _SeekBarState extends State<_SeekBar> {
       return KeyEventResult.ignored;
     }
     final k = e.logicalKey;
+    if (e is KeyDownEvent &&
+        (k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.gameButtonA)) {
+      widget.player.playOrPause();
+      widget.onInteract();
+      return KeyEventResult.handled;
+    }
     if (k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.arrowRight) {
       _repeat = e is KeyRepeatEvent ? _repeat + 1 : 0;
       // Maintenir la touche accélère : 10 s, puis 30 s, puis 60 s

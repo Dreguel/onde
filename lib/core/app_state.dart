@@ -34,6 +34,7 @@ class AppState extends ChangeNotifier {
   String audioTitle = ''; // titre de piste préféré (ex: "Français", "VFQ")
   String subtitleLang = ''; // '' = désactivés
   int bufferMb = 64;
+  bool hwDecode = true; // décodage matériel (désactiver si image verte/noire)
 
   // Données perso (par compte)
   Set<String> favorites = {};
@@ -63,6 +64,7 @@ class AppState extends ChangeNotifier {
     audioTitle = _prefs.getString('audioTitle') ?? '';
     subtitleLang = _prefs.getString('subtitleLang') ?? '';
     bufferMb = _prefs.getInt('bufferMb') ?? 64;
+    hwDecode = _prefs.getBool('hwDecode') ?? true;
     final lastId = _prefs.getString('currentAccount');
     if (lastId != null) {
       for (final a in accounts) {
@@ -78,7 +80,8 @@ class AppState extends ChangeNotifier {
     current = a;
     api = XtreamApi(a, userAgent: userAgent);
     favorites = (_prefs.getStringList('fav|$_scope') ?? []).toSet();
-    recentChannels = (_prefs.getStringList('recent|$_scope') ?? []).map(int.parse).toList();
+    recentChannels =
+        (_prefs.getStringList('recent|$_scope') ?? []).map(int.tryParse).whereType<int>().toList();
     try {
       final p = _prefs.getString('progress|$_scope');
       progress = p == null
@@ -192,6 +195,12 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> setHwDecode(bool v) async {
+    hwDecode = v;
+    await _prefs.setBool('hwDecode', v);
+    notifyListeners();
+  }
+
   Future<void> setBufferMb(int v) async {
     bufferMb = v;
     await _prefs.setInt('bufferMb', v);
@@ -218,7 +227,10 @@ class AppState extends ChangeNotifier {
   // ---- Reprise de lecture ----
   Map<String, dynamic>? progressFor(String key) => progress[key];
 
-  Future<void> saveProgress(String key, Duration pos, Duration dur, Map<String, dynamic> meta) async {
+  /// [notify] = false pendant la lecture (évite de reconstruire les écrans
+  /// cachés derrière le lecteur toutes les 10 s).
+  Future<void> saveProgress(String key, Duration pos, Duration dur, Map<String, dynamic> meta,
+      {bool notify = true}) async {
     if (dur.inSeconds < 60) return;
     final ratio = pos.inMilliseconds / dur.inMilliseconds;
     if (ratio > 0.95) {
@@ -243,7 +255,7 @@ class AppState extends ChangeNotifier {
       }
     }
     await _prefs.setString('progress|$_scope', jsonEncode(progress));
-    notifyListeners();
+    if (notify) notifyListeners();
   }
 
   Future<void> removeProgress(String key) async {

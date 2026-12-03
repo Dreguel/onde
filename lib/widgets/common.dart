@@ -141,7 +141,7 @@ class SectionTitle extends StatelessWidget {
       );
 }
 
-double posterWidth(BuildContext context) => isWide(context) ? 150 : 112;
+double posterWidth(BuildContext context) => isWide(context) ? 140 : 112;
 
 class PosterCard extends StatelessWidget {
   final String title;
