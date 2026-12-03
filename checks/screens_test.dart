@@ -247,6 +247,9 @@ void main() {
         if (!d.tv) {
           await tester.tap(find.byType(CategoryButton).first);
           await settle(tester);
+          // Le filtre de la liste des catégories
+          await tester.enterText(find.descendant(of: find.byType(BottomSheet), matching: find.byType(TextField)), 'gorie 5');
+          await settle(tester, 2);
           await tester.tap(find.text('Films catégorie 5').last);
           await settle(tester);
           expect(find.text('Films catégorie 5'), findsOneWidget);
@@ -281,9 +284,14 @@ void main() {
       testWidgets('fiche série + choix de saison', (tester) async {
         await setDevice(tester, d);
         await pumpScreen(tester, SeriesDetailScreen(series: AppState.I.series.firstWhere((x) => x.id == 5001)));
+        await tester.scrollUntilVisible(find.byType(CategoryButton), 250,
+            scrollable: find.byType(Scrollable).first);
+        await settle(tester, 2);
         expect(find.text('Saison 1'), findsWidgets);
         await tester.tap(find.byType(CategoryButton).first);
         await settle(tester);
+        await tester.ensureVisible(find.text('Saison 3').last);
+        await settle(tester, 2);
         await tester.tap(find.text('Saison 3').last);
         await settle(tester);
         expect(find.text('Saison 3'), findsOneWidget);
@@ -318,6 +326,8 @@ void main() {
           // Menu d'options par appui long sur une vignette « Continuer à regarder »
           final card = find.text('S1 · É2  $longTitle');
           await tester.ensureVisible(card);
+          // La barre du haut est transparente sur l'accueil : on redescend un peu
+          await tester.drag(find.byType(Scrollable).first, const Offset(0, 220));
           await settle(tester, 2);
           await tester.longPress(card);
           await settle(tester);
