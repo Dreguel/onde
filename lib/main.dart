@@ -7,8 +7,10 @@ import 'package:media_kit/media_kit.dart';
 
 import 'core/app_state.dart';
 import 'core/errors.dart';
+import 'core/native.dart';
 import 'core/theme.dart';
 import 'screens/login_screen.dart';
+import 'screens/profiles_screen.dart';
 import 'screens/shell.dart';
 
 Future<void> main() async {
@@ -38,6 +40,7 @@ Future<void> main() async {
       ..maximumSizeBytes = 80 << 20;
 
     MediaKit.ensureInitialized();
+    await Native.init();
     await AppState.I.init();
     SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
@@ -69,7 +72,12 @@ class UtopiaApp extends StatelessWidget {
       ),
       home: ListenableBuilder(
         listenable: AppState.I,
-        builder: (_, __) => AppState.I.current == null ? const LoginScreen() : const Shell(),
+        builder: (_, __) {
+          final s = AppState.I;
+          if (s.current == null) return const LoginScreen();
+          if (!s.profileChosen) return const ProfilesScreen();
+          return const Shell();
+        },
       ),
     );
   }

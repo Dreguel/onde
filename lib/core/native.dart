@@ -16,6 +16,24 @@ class Native {
 
   static MethodChannel get _ch => _isIOS ? _ios : _android;
 
+  /// Vrai sur Android TV / Google TV / Fire TV (pas de Cast, navigation télécommande).
+  static bool isTv = false;
+
+  static Future<void> init() async {
+    if (!_isAndroid) return;
+    try {
+      isTv = (await _android.invokeMethod<bool>('isTv')) ?? false;
+    } catch (_) {}
+  }
+
+  /// Autorise la réception multicast (recherche des TV DLNA sur le Wi-Fi).
+  static Future<void> multicast(bool on) async {
+    if (!_isAndroid) return;
+    try {
+      await _android.invokeMethod('multicast', {'on': on});
+    } catch (_) {}
+  }
+
   static Future<bool> isAltIcon() async {
     if (!canSwitchIcon) return false;
     try {

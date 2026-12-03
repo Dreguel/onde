@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -46,10 +48,17 @@ class Focusable extends StatefulWidget {
 
 class _FocusableState extends State<Focusable> {
   bool _focused = false;
+  bool _pressed = false;
   bool _okDown = false;
   bool _longFired = false;
-  int _repeats = 0;
+  Timer? _holdTimer;
   DateTime _lastTap = DateTime(2000);
+
+  @override
+  void dispose() {
+    _holdTimer?.cancel();
+    super.dispose();
+  }
 
   void _tap() {
     // Anti double-déclenchement (double appui très rapide = une seule ouverture)
@@ -59,25 +68,41 @@ class _FocusableState extends State<Focusable> {
     widget.onTap?.call();
   }
 
+  void _setPressed(bool v) {
+    if (mounted && _pressed != v) setState(() => _pressed = v);
+  }
+
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
     final k = e.logicalKey;
     if (widget.onLongPress != null && _isMenuKey(k)) {
       if (e is KeyDownEvent) widget.onLongPress!();
       return KeyEventResult.handled;
     }
-    if (widget.onLongPress == null || !_isOkKey(k)) return KeyEventResult.ignored;
-    // Avec un menu : on attend le relâchement pour distinguer appui court / long
+    if (!_isOkKey(k)) return KeyEventResult.ignored;
+    if (widget.onLongPress == null) {
+      // Effet « enfoncé » uniquement ; l'action reste gérée par les raccourcis (ActivateIntent)
+      if (e is KeyDownEvent) _setPressed(true);
+      if (e is KeyUpEvent) _setPressed(false);
+      return KeyEventResult.ignored;
+    }
+    // Avec un menu : appui court = ouvrir, OK maintenu ~0,6 s = menu d'options.
+    // Chronométré (certaines télécommandes Android TV n'envoient pas d'appuis répétés).
     if (e is KeyDownEvent) {
       _okDown = true;
       _longFired = false;
-      _repeats = 0;
-    } else if (e is KeyRepeatEvent) {
-      _repeats++;
-      if (_okDown && !_longFired && _repeats >= 8) {
-        _longFired = true;
-        widget.onLongPress!();
-      }
+      _setPressed(true);
+      _holdTimer?.cancel();
+      _holdTimer = Timer(const Duration(milliseconds: 600), () {
+        if (_okDown && !_longFired && mounted) {
+          _longFired = true;
+          _setPressed(false);
+          HapticFeedback.mediumImpact();
+          widget.onLongPress!();
+        }
+      });
     } else if (e is KeyUpEvent) {
+      _holdTimer?.cancel();
+      _setPressed(false);
       if (_okDown && !_longFired) _tap();
       _okDown = false;
     }
@@ -86,6 +111,7 @@ class _FocusableState extends State<Focusable> {
 
   @override
   Widget build(BuildContext context) {
+    final scale = _pressed ? 0.95 : (_focused ? widget.focusScale : 1.0);
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,
@@ -106,38 +132,48 @@ class _FocusableState extends State<Focusable> {
             Scrollable.ensureVisible(
               context,
               alignment: 0.5,
-              duration: const Duration(milliseconds: 200),
+              duration: const Duration(milliseconds: 260),
               curve: Curves.easeOutCubic,
             );
           }
           widget.onFocus?.call(f);
         },
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: widget.onTap == null ? null : _tap,
-          onLongPress: widget.onLongPress == null
-              ? null
-              : () {
-                  HapticFeedback.mediumImpact();
-                  widget.onLongPress!();
-                },
-          child: AnimatedScale(
-            scale: _focused ? widget.focusScale : 1,
-            duration: const Duration(milliseconds: 150),
-            curve: Curves.easeOut,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(widget.radius + 2),
-                border: Border.all(
-                  color: _focused && widget.showBorder ? Colors.white : Colors.transparent,
-                  width: 2.5,
+        child: Listener(
+          onPointerDown: (_) => _setPressed(true),
+          onPointerUp: (_) => _setPressed(false),
+          onPointerCancel: (_) => _setPressed(false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onTap == null ? null : _tap,
+            onLongPress: widget.onLongPress == null
+                ? null
+                : () {
+                    _setPressed(false);
+                    HapticFeedback.mediumImpact();
+                    widget.onLongPress!();
+                  },
+            child: AnimatedScale(
+              scale: scale,
+              duration: Duration(milliseconds: _pressed ? 90 : 220),
+              curve: _pressed ? Curves.easeOut : Curves.easeOutBack,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                curve: Curves.easeOut,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(widget.radius + 2),
+                  border: Border.all(
+                    color: _focused && widget.showBorder ? Colors.white.withValues(alpha: 0.95) : Colors.transparent,
+                    width: 2,
+                  ),
+                  boxShadow: _focused
+                      ? [
+                          const BoxShadow(color: Color(0x99000000), blurRadius: 24, offset: Offset(0, 10)),
+                          BoxShadow(color: C.accent.withValues(alpha: 0.35), blurRadius: 28, spreadRadius: -2),
+                        ]
+                      : const [],
                 ),
-                boxShadow: _focused
-                    ? [BoxShadow(color: C.accent.withValues(alpha: 0.45), blurRadius: 18, spreadRadius: 1)]
-                    : const [],
+                child: ClipRRect(borderRadius: BorderRadius.circular(widget.radius), child: widget.child),
               ),
-              child: ClipRRect(borderRadius: BorderRadius.circular(widget.radius), child: widget.child),
             ),
           ),
         ),
@@ -191,6 +227,8 @@ class NetImage extends StatelessWidget {
   }
 }
 
+const _sectionStyle = TextStyle(fontSize: 19, fontWeight: FontWeight.w800, letterSpacing: -0.3);
+
 class SectionTitle extends StatelessWidget {
   final String text;
   final EdgeInsets padding;
@@ -199,7 +237,7 @@ class SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: padding,
-        child: Text(text, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700)),
+        child: Text(text, style: _sectionStyle),
       );
 }
 
@@ -385,6 +423,8 @@ class Rail extends StatelessWidget {
   final double itemWidth;
   final double height;
   final IndexedWidgetBuilder builder;
+  final String? actionLabel;
+  final VoidCallback? onAction;
 
   const Rail({
     super.key,
@@ -393,6 +433,8 @@ class Rail extends StatelessWidget {
     required this.itemWidth,
     required this.height,
     required this.builder,
+    this.actionLabel,
+    this.onAction,
   });
 
   @override
@@ -401,7 +443,34 @@ class Rail extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SectionTitle(title),
+        if (actionLabel == null)
+          SectionTitle(title)
+        else
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 14, 2),
+            child: Row(
+              children: [
+                Expanded(child: Text(title, style: _sectionStyle)),
+                Focusable(
+                  onTap: onAction,
+                  radius: 16,
+                  focusScale: 1.05,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    color: Colors.white.withValues(alpha: 0.08),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.tune_rounded, size: 16, color: C.muted),
+                        const SizedBox(width: 6),
+                        Text(actionLabel!, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         SizedBox(
           height: height,
           child: ListView.separated(
@@ -441,8 +510,8 @@ class PillButton extends StatelessWidget {
     return Focusable(
       onTap: onTap,
       autofocus: autofocus,
-      radius: 8,
-      focusScale: 1.05,
+      radius: 10,
+      focusScale: 1.06,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
         color: primary ? Colors.white : Colors.white.withValues(alpha: 0.14),
@@ -460,6 +529,7 @@ class PillButton extends StatelessWidget {
                 color: primary ? Colors.black : Colors.white,
                 fontWeight: FontWeight.w700,
                 fontSize: 15,
+                letterSpacing: -0.1,
               ),
             ),
           ],

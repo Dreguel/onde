@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
+import 'errors.dart';
 import 'theme.dart';
 
 /// Numéro de build injecté par GitHub Actions (--dart-define=BUILD_NUMBER=...).
@@ -24,6 +25,8 @@ class Updater {
   static bool _checkedThisLaunch = false;
 
   static bool get supported => !kIsWeb && Platform.isAndroid;
+
+  static void _log(String msg) => ErrorLog.add('ℹ︎ Mise à jour : $msg', null, where: 'maj');
 
   /// Renvoie la mise à jour disponible, ou null si on est à jour.
   static Future<UpdateInfo?> check() async {
@@ -52,14 +55,24 @@ class Updater {
     if (info != null && context.mounted) await offer(context, info);
   }
 
+  static Future<bool> canInstall() async {
+    try {
+      return (await _ch.invokeMethod<bool>('canInstall')) ?? true;
+    } catch (_) {
+      return true;
+    }
+  }
+
   static Future<void> offer(BuildContext context, UpdateInfo info) async {
     final go = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Nouvelle version disponible'),
-        content: Text(
-          'Version 1.0.${info.build} (tu as la 1.0.$kBuild).'
-          '${info.notes.isNotEmpty ? '\n\n${info.notes}' : ''}',
+        content: SingleChildScrollView(
+          child: Text(
+            'Version 1.0.${info.build} (tu as la 1.0.$kBuild).'
+            '${info.notes.isNotEmpty ? '\n\n${info.notes}' : ''}',
+          ),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Plus tard')),
@@ -71,17 +84,64 @@ class Updater {
         ],
       ),
     );
-    if (go == true && context.mounted) {
+    if (go != true || !context.mounted) return;
+
+    // 1) L'autorisation d'abord. Android redémarre l'appli quand on l'active :
+    //    on ne télécharge donc rien avant, et on reprendra au prochain lancement.
+    if (!await canInstall()) {
+      _log('autorisation « sources inconnues » manquante');
+      if (!context.mounted) return;
       await showDialog(
         context: context,
-        barrierDismissible: false,
-        builder: (_) => _DownloadDialog(info: info),
+        builder: (ctx) => AlertDialog(
+          title: const Text('Une autorisation est nécessaire'),
+          content: const SingleChildScrollView(
+            child: Text(
+              'Pour installer la mise à jour, Android doit autoriser UTOPIA à installer des applis.\n\n'
+              '1. Appuie sur « Ouvrir les réglages » et active l\'option pour UTOPIA.\n'
+              '2. Reviens dans UTOPIA (elle peut redémarrer, c\'est normal) : la mise à jour sera reproposée.\n\n'
+              'Fire TV : Paramètres › Ma Fire TV › Options pour les développeurs › Installer des applis inconnues › UTOPIA.',
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annuler')),
+            FilledButton(
+              autofocus: true,
+              onPressed: () async {
+                Navigator.pop(ctx);
+                bool ok = false;
+                try {
+                  ok = (await _ch.invokeMethod<bool>('openInstallSettings')) ?? false;
+                } catch (_) {}
+                if (!ok) _log("écran d'autorisation introuvable sur cet appareil");
+              },
+              child: const Text('Ouvrir les réglages'),
+            ),
+          ],
+        ),
       );
+      return;
     }
+    if (!context.mounted) return;
+    await showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _DownloadDialog(info: info),
+    );
   }
 
-  static Future<void> install(String path) => _ch.invokeMethod('install', {'path': path});
   static Future<String> cacheDir() async => (await _ch.invokeMethod<String>('cacheDir')) ?? '';
+
+  /// Lance l'installation : écran d'installation Android classique, sinon PackageInstaller.
+  static Future<void> install(String path) async {
+    try {
+      await _ch.invokeMethod('installIntent', {'path': path});
+      _log("écran d'installation ouvert");
+    } catch (e) {
+      _log('installation classique impossible ($e), essai avec PackageInstaller');
+      await _ch.invokeMethod('install', {'path': path});
+    }
+  }
 }
 
 class _DownloadDialog extends StatefulWidget {
@@ -97,6 +157,7 @@ class _DownloadDialogState extends State<_DownloadDialog> {
   String status = 'Téléchargement…';
   String? error;
   http.Client? _client;
+  bool _cancelled = false;
 
   @override
   void initState() {
@@ -106,6 +167,7 @@ class _DownloadDialogState extends State<_DownloadDialog> {
 
   @override
   void dispose() {
+    _cancelled = true;
     _client?.close();
     super.dispose();
   }
@@ -118,27 +180,45 @@ class _DownloadDialogState extends State<_DownloadDialog> {
     });
     try {
       final dir = await Updater.cacheDir();
-      final file = File('$dir/utopia-update.apk');
-      if (await file.exists()) await file.delete();
-      _client = http.Client();
-      final res = await _client!.send(http.Request('GET', Uri.parse(widget.info.apkUrl)));
-      if (res.statusCode != 200) throw 'erreur ${res.statusCode}';
-      final total = res.contentLength ?? 0;
-      var received = 0;
-      final sink = file.openWrite();
-      await for (final chunk in res.stream) {
-        sink.add(chunk);
-        received += chunk.length;
-        if (total > 0 && mounted) setState(() => progress = received / total);
+      // Un fichier par version : s'il est déjà complet (ex. après un redémarrage), on ne retélécharge pas
+      final file = File('$dir/utopia-${widget.info.build}.apk');
+      final done = File('$dir/utopia-${widget.info.build}.ok');
+      final ready = await done.exists() && await file.exists() && await file.length() > 1000000;
+      if (!ready) {
+        // Nettoie les anciens téléchargements
+        try {
+          for (final f in Directory(dir).listSync()) {
+            if (f is File && f.path.contains('/utopia-')) await f.delete();
+          }
+        } catch (_) {}
+        _client = http.Client();
+        final res = await _client!.send(http.Request('GET', Uri.parse(widget.info.apkUrl)));
+        if (res.statusCode != 200) throw 'le serveur a répondu ${res.statusCode}';
+        final total = res.contentLength ?? 0;
+        var received = 0;
+        final sink = file.openWrite();
+        await for (final chunk in res.stream) {
+          if (_cancelled) break;
+          sink.add(chunk);
+          received += chunk.length;
+          if (total > 0 && mounted) setState(() => progress = received / total);
+        }
+        await sink.close();
+        if (_cancelled) return;
+        if (total > 0 && received < total) throw 'téléchargement incomplet ($received / $total octets)';
+        await done.writeAsString('ok');
+        Updater._log('téléchargé ($received octets)');
+      } else {
+        Updater._log('fichier déjà téléchargé, réutilisé');
       }
-      await sink.close();
       if (!mounted) return;
       setState(() {
         progress = 1;
         status = "Installation… Confirme sur l'écran d'Android.";
       });
       await Updater.install(file.path);
-    } catch (e) {
+    } catch (e, st) {
+      ErrorLog.add(e, st, where: 'maj');
       if (mounted) setState(() => error = '$e');
     }
   }
@@ -159,15 +239,6 @@ class _DownloadDialogState extends State<_DownloadDialog> {
               Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: Text('${(progress! * 100).round()} %', style: const TextStyle(color: C.muted)),
-              ),
-            if (progress == 1)
-              const Padding(
-                padding: EdgeInsets.only(top: 12),
-                child: Text(
-                  "Si Android bloque l'installation, autorise UTOPIA à installer des applis inconnues "
-                  "(Fire TV : Paramètres › Ma Fire TV › Options pour les développeurs › Installer des applis inconnues).",
-                  style: TextStyle(color: C.muted, fontSize: 12),
-                ),
               ),
           ] else
             Text('Échec : $error', style: const TextStyle(color: C.danger)),

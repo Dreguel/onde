@@ -7,6 +7,7 @@ import '../widgets/common.dart';
 import 'catalog_screen.dart';
 import 'home_screen.dart';
 import 'live_screen.dart';
+import 'profiles_screen.dart';
 import 'search_screen.dart';
 import 'settings_screen.dart';
 
@@ -143,6 +144,11 @@ class _ShellState extends State<Shell> {
                   onPressed: () => _push(const SearchScreen(), 'Recherche'),
                 ),
                 IconButton(
+                  tooltip: 'Changer de profil',
+                  onPressed: s.askProfile,
+                  icon: ProfileAvatar(profile: s.profile, size: 28),
+                ),
+                IconButton(
                   tooltip: 'Réglages',
                   icon: const Icon(Icons.settings_outlined),
                   onPressed: () => _push(const SettingsScreen(showHeader: false), 'Réglages'),
@@ -188,8 +194,32 @@ class _SideNav extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Padding(
-                padding: EdgeInsets.fromLTRB(18, 22, 12, 20),
+                padding: EdgeInsets.fromLTRB(18, 22, 12, 14),
                 child: BrandLogo(size: 26),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 0, 10, 12),
+                child: Focusable(
+                  onTap: AppState.I.askProfile,
+                  radius: 10,
+                  focusScale: 1.03,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                    child: Row(
+                      children: [
+                        ProfileAvatar(profile: AppState.I.profile, size: 30),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(AppState.I.profile.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontWeight: FontWeight.w600)),
+                        ),
+                        const Icon(Icons.swap_horiz_rounded, size: 18, color: C.muted),
+                      ],
+                    ),
+                  ),
+                ),
               ),
               for (var i = 0; i < _items.length; i++)
                 Padding(
@@ -199,9 +229,15 @@ class _SideNav extends StatelessWidget {
                     radius: 10,
                     focusScale: 1.03,
                     onTap: () => onSelect(i),
-                    child: Container(
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 250),
+                      curve: Curves.easeOut,
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-                      color: i == selected ? C.accent.withValues(alpha: 0.22) : Colors.transparent,
+                      decoration: BoxDecoration(
+                        gradient: i == selected
+                            ? LinearGradient(colors: [C.accent.withValues(alpha: 0.35), C.accent.withValues(alpha: 0.08)])
+                            : null,
+                      ),
                       child: Row(
                         children: [
                           Icon(i == selected ? _items[i].iconOn : _items[i].icon,

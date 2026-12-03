@@ -20,6 +20,7 @@ import 'package:onde/screens/details_screens.dart';
 import 'package:onde/screens/home_screen.dart';
 import 'package:onde/screens/live_screen.dart';
 import 'package:onde/screens/login_screen.dart';
+import 'package:onde/screens/profiles_screen.dart';
 import 'package:onde/screens/search_screen.dart';
 import 'package:onde/screens/settings_screen.dart';
 import 'package:onde/widgets/common.dart';
@@ -100,12 +101,14 @@ class FakeApi extends XtreamApi {
   }
 }
 
+/// Vraie police de l'appli (Inter) : les mesures de texte sont celles des appareils.
 Future<void> loadFonts() async {
   Future<ByteData> f(String p) async => ByteData.sublistView(File(p).readAsBytesSync());
-  for (final family in ['Roboto', 'MaterialIcons-fallback']) {
-    final loader = FontLoader(family)
-      ..addFont(f('checks/fonts/DejaVuSans.ttf'))
-      ..addFont(f('checks/fonts/DejaVuSans-Bold.ttf'));
+  for (final family in ['Inter', 'Roboto']) {
+    final loader = FontLoader(family);
+    for (final w in ['Regular', 'Medium', 'SemiBold', 'Bold', 'ExtraBold', 'Black']) {
+      loader.addFont(f('assets/fonts/Inter-$w.ttf'));
+    }
     await loader.load();
   }
 }
@@ -158,6 +161,9 @@ void setupCatalog() {
         lastModified: i,
       ),
   ];
+  AppState.I.profiles = [Profile(id: 'p0', name: 'Moi')];
+  AppState.I.profile = AppState.I.profiles.first;
+  AppState.I.profileChosen = true;
   AppState.I.debugSetup(
     account: account,
     fakeApi: FakeApi(account),
@@ -296,6 +302,58 @@ void main() {
         await settle(tester);
         expect(find.text('Saison 3', skipOffstage: false), findsOneWidget);
       });
+
+      testWidgets('profils : création + « Qui regarde ? »', (tester) async {
+        await setDevice(tester, d);
+        await pumpScreen(tester, const ProfilesScreen());
+        expect(find.text('Qui regarde ?'), findsOneWidget);
+        await tester.tap(find.text('Ajouter'));
+        await settle(tester);
+        await tester.enterText(find.byType(TextField), 'Léa');
+        await tester.tap(find.text('Profil enfant'));
+        await settle(tester, 2);
+        await tester.tap(find.text('Enregistrer'));
+        await settle(tester);
+        expect(find.text('Léa'), findsOneWidget);
+        expect(AppState.I.profiles.length, 2);
+        await tester.tap(find.text('Léa'));
+        await settle(tester);
+        expect(AppState.I.profile.name, 'Léa');
+        expect(AppState.I.continueWatching, isEmpty); // nouveau profil = historique vide
+      });
+
+      testWidgets('« Gérer » Continuer à regarder', (tester) async {
+        await setDevice(tester, d);
+        await pumpScreen(tester, const HomeScreen());
+        final manage = find.text('Gérer');
+        await tester.ensureVisible(manage);
+        await settle(tester, 2);
+        await tester.tap(manage);
+        await settle(tester);
+        await tester.tap(find.text(longTitle).last);
+        await settle(tester);
+        final remove = find.textContaining('Retirer de « Continuer', skipOffstage: false);
+        await tester.ensureVisible(remove);
+        await settle(tester, 2);
+        await tester.tap(remove);
+        await settle(tester);
+        expect(AppState.I.progressFor('movie:1007'), isNull);
+      });
+
+      if (d.tv) {
+        testWidgets('télécommande : OK maintenu = menu', (tester) async {
+          await setDevice(tester, d);
+          await pumpScreen(tester, const CatalogScreen(kind: CatalogKind.movies));
+          // Va sur la grille et maintient OK sur une affiche
+          await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+          await tester.pump(const Duration(milliseconds: 300));
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.select);
+          await tester.pump(const Duration(milliseconds: 800));
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.select);
+          await settle(tester);
+          expect(find.text('Infos', skipOffstage: false), findsOneWidget);
+        });
+      }
 
       testWidgets('appli complète + navigation', (tester) async {
         await setDevice(tester, d);

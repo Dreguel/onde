@@ -14,8 +14,41 @@ class C {
 }
 
 ThemeData buildTheme() {
-  final base = ThemeData.dark(useMaterial3: true);
+  final base = ThemeData(brightness: Brightness.dark, useMaterial3: true, fontFamily: 'Inter');
   return base.copyWith(
+    pageTransitionsTheme: const PageTransitionsTheme(builders: {
+      TargetPlatform.android: ZoomPageTransitionsBuilder(),
+      TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+      TargetPlatform.linux: ZoomPageTransitionsBuilder(),
+    }),
+    listTileTheme: const ListTileThemeData(
+      iconColor: Colors.white,
+      selectedColor: Colors.white,
+      contentPadding: EdgeInsets.symmetric(horizontal: 20),
+    ),
+    switchTheme: SwitchThemeData(
+      thumbColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? Colors.white : C.muted),
+      trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? C.accent : C.surface2),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        backgroundColor: Colors.white,
+        foregroundColor: Colors.black,
+        textStyle: const TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w700),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        foregroundColor: Colors.white,
+        textStyle: const TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w600),
+      ),
+    ),
+    bottomSheetTheme: const BottomSheetThemeData(
+      backgroundColor: C.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+      dragHandleColor: Colors.white24,
+    ),
     scaffoldBackgroundColor: C.bg,
     colorScheme: const ColorScheme.dark(
       primary: C.accent,
@@ -25,7 +58,7 @@ ThemeData buildTheme() {
     ),
     focusColor: Colors.white24,
     splashFactory: InkRipple.splashFactory,
-    textTheme: base.textTheme.apply(bodyColor: C.text, displayColor: C.text),
+    textTheme: base.textTheme.apply(bodyColor: C.text, displayColor: C.text, fontFamily: 'Inter'),
     appBarTheme: const AppBarTheme(backgroundColor: Colors.transparent, elevation: 0),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
@@ -37,7 +70,11 @@ ThemeData buildTheme() {
       ),
       labelStyle: const TextStyle(color: C.muted),
     ),
-    dialogTheme: const DialogThemeData(backgroundColor: C.surface),
+    dialogTheme: DialogThemeData(
+      backgroundColor: C.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      titleTextStyle: const TextStyle(fontFamily: 'Inter', fontSize: 20, fontWeight: FontWeight.w800, color: C.text),
+    ),
     snackBarTheme: const SnackBarThemeData(backgroundColor: C.surface2, contentTextStyle: TextStyle(color: C.text)),
   );
 }

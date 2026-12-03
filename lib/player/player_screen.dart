@@ -7,7 +7,6 @@ import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
-import 'package:cast/cast.dart';
 
 import '../core/app_state.dart';
 import '../core/cast.dart';
@@ -821,19 +820,21 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
   }
 
-  /// URL la plus compatible avec Chromecast / AirPlay (HLS pour le direct).
-  String _shareUrl() {
+  /// URL la plus compatible : HLS pour Chromecast / AirPlay, MPEG-TS pour les TV DLNA.
+  String _shareUrl({bool dlna = false}) {
     if (isLive) {
-      return item.urls.firstWhere((u) => u.endsWith('.m3u8'), orElse: () => item.urls.first);
+      final ext = dlna ? '.ts' : '.m3u8';
+      return item.urls.firstWhere((u) => u.endsWith(ext), orElse: () => item.urls.first);
     }
     return item.urls[urlIndex % item.urls.length];
   }
 
   Future<void> _openCast() async {
     _hideTimer?.cancel();
-    final device = await showModalBottomSheet<CastDevice>(
+    final device = await showModalBottomSheet<CastTarget>(
       context: context,
       backgroundColor: C.surface,
+      isScrollControlled: true,
       constraints: const BoxConstraints(maxWidth: 560),
       builder: (_) => const _CastPicker(),
     );
@@ -849,7 +850,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     });
     await CastController.I.start(
       device,
-      url: _shareUrl(),
+      url: _shareUrl(dlna: device.kind == TargetKind.dlna),
       title: item.title,
       subtitle: item.subtitle,
       image: item.image,
@@ -1184,7 +1185,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                         ),
                       _CtrlChip(icon: Icons.subtitles_outlined, label: 'Audio & sous-titres', onTap: _openTracks),
                       _CtrlChip(icon: Icons.aspect_ratio_rounded, label: _fitModes[fitIndex].name, onTap: _openFit),
-                      _CtrlChip(icon: Icons.cast_rounded, label: 'Caster', onTap: _openCast),
+                      if (!Native.isTv) _CtrlChip(icon: Icons.cast_rounded, label: 'Caster', onTap: _openCast),
                       if (Native.airPlaySupported)
                         _CtrlChip(icon: Icons.airplay_rounded, label: 'AirPlay', onTap: _airPlay),
                       if (!isLive) _CtrlChip(icon: Icons.speed_rounded, label: 'Vitesse', onTap: _openSpeed),
@@ -1660,7 +1661,7 @@ class _SeekBarState extends State<_SeekBar> {
 }
 
 
-/// Liste des Chromecast trouvés sur le réseau.
+/// Appareils trouvés sur le réseau (Chromecast + TV DLNA), affichés au fur et à mesure.
 class _CastPicker extends StatefulWidget {
   const _CastPicker();
 
@@ -1669,7 +1670,9 @@ class _CastPicker extends StatefulWidget {
 }
 
 class _CastPickerState extends State<_CastPicker> {
-  List<CastDevice>? devices;
+  List<CastTarget> devices = [];
+  bool searching = true;
+  StreamSubscription<List<CastTarget>>? _sub;
 
   @override
   void initState() {
@@ -1677,47 +1680,71 @@ class _CastPickerState extends State<_CastPicker> {
     _search();
   }
 
-  Future<void> _search() async {
-    setState(() => devices = null);
-    final d = await CastController.discover();
-    if (mounted) setState(() => devices = d);
+  void _search() {
+    _sub?.cancel();
+    setState(() {
+      devices = [];
+      searching = true;
+    });
+    _sub = CastDiscovery.search().listen(
+      (list) {
+        if (mounted) setState(() => devices = list);
+      },
+      onDone: () {
+        if (mounted) setState(() => searching = false);
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final d = devices;
     return SafeArea(
-      child: ListView(
-        shrinkWrap: true,
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        children: [
-          const _SheetTitle('Diffuser sur'),
-          if (d == null)
-            const ListTile(
-              leading: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)),
-              title: Text('Recherche des Chromecast sur le Wi-Fi…'),
-            )
-          else if (d.isEmpty) ...[
-            const ListTile(
-              leading: Icon(Icons.cast_rounded, color: C.muted),
-              title: Text('Aucun Chromecast trouvé'),
-              subtitle: Text('Vérifie que le téléphone et le Chromecast sont sur le même Wi-Fi.'),
-            ),
-            ListTile(
-              autofocus: true,
-              leading: const Icon(Icons.refresh_rounded),
-              title: const Text('Chercher à nouveau'),
-              onTap: _search,
-            ),
-          ] else
-            for (var i = 0; i < d.length; i++)
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.7),
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          children: [
+            const _SheetTitle('Diffuser sur'),
+            for (var i = 0; i < devices.length; i++)
               ListTile(
                 autofocus: i == 0,
-                leading: const Icon(Icons.tv_rounded),
-                title: Text(d[i].name),
-                onTap: () => Navigator.pop(context, d[i]),
+                leading: Icon(devices[i].kind == TargetKind.chromecast ? Icons.cast_rounded : Icons.tv_rounded),
+                title: Text(devices[i].name),
+                subtitle: Text(
+                  devices[i].kind == TargetKind.chromecast ? 'Chromecast · ${devices[i].model}' : 'TV (DLNA) · ${devices[i].model}',
+                  style: const TextStyle(color: C.muted, fontSize: 12),
+                ),
+                onTap: () => Navigator.pop(context, devices[i]),
               ),
-        ],
+            if (searching)
+              const ListTile(
+                leading: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)),
+                title: Text('Recherche sur le Wi-Fi…'),
+                subtitle: Text('Chromecast, Google TV et TV compatibles DLNA', style: TextStyle(color: C.muted, fontSize: 12)),
+              )
+            else ...[
+              if (devices.isEmpty)
+                const ListTile(
+                  leading: Icon(Icons.portable_wifi_off_rounded, color: C.muted),
+                  title: Text('Aucun appareil trouvé'),
+                  subtitle: Text("Vérifie que l'appareil et la TV sont sur le même Wi-Fi, et que la TV est allumée."),
+                ),
+              ListTile(
+                autofocus: devices.isEmpty,
+                leading: const Icon(Icons.refresh_rounded),
+                title: const Text('Chercher à nouveau'),
+                onTap: _search,
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

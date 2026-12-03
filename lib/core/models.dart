@@ -367,3 +367,22 @@ class PlayItem {
     this.meta = const {},
   });
 }
+
+/// Profil (chacun a son « Continuer à regarder », ses favoris, ses chaînes récentes).
+class Profile {
+  final String id;
+  String name;
+  int color; // index dans la palette d'avatars
+  bool kids; // profil enfant : contenus adultes toujours masqués
+
+  Profile({required this.id, required this.name, this.color = 0, this.kids = false});
+
+  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'color': color, 'kids': kids};
+
+  factory Profile.fromJson(Map<String, dynamic> j) => Profile(
+        id: asStr(j['id']),
+        name: asStr(j['name']),
+        color: asInt(j['color']),
+        kids: j['kids'] == true,
+      );
+}

@@ -81,7 +81,12 @@ class AppState extends ChangeNotifier {
   int fitMode = 0; // format d'image du lecteur
   List<String> searchHistory = [];
 
-  // Données perso (par compte)
+  // Profils
+  List<Profile> profiles = [];
+  late Profile profile;
+  bool profileChosen = true; // faux => afficher « Qui regarde ? »
+
+  // Données perso (par compte et par profil)
   Set<String> favorites = {};
   Map<String, Map<String, dynamic>> progress = {};
   List<int> recentChannels = [];
@@ -118,6 +123,7 @@ class AppState extends ChangeNotifier {
     hideAdult = _prefs.getBool('hideAdult') ?? true;
     fitMode = _prefs.getInt('fitMode') ?? 0;
     searchHistory = _prefs.getStringList('searchHistory') ?? [];
+    _loadProfiles();
     final lastId = _prefs.getString('currentAccount');
     if (lastId != null) {
       for (final a in accounts) {
@@ -127,11 +133,75 @@ class AppState extends ChangeNotifier {
     if (current != null) _attach(current!);
   }
 
-  String get _scope => current?.id ?? 'none';
+  // Le profil principal (p0) garde les données d'avant les profils
+  String get _scope => '${current?.id ?? 'none'}${profile.id == 'p0' ? '' : '#${profile.id}'}';
+
+  void _loadProfiles() {
+    try {
+      final raw = _prefs.getString('profiles');
+      if (raw != null) {
+        profiles = (jsonDecode(raw) as List).map((e) => Profile.fromJson(Map<String, dynamic>.from(e))).toList();
+      }
+    } catch (_) {}
+    if (profiles.isEmpty) profiles = [Profile(id: 'p0', name: 'Moi', color: 0)];
+    final last = _prefs.getString('currentProfile');
+    profile = profiles.firstWhere((p) => p.id == last, orElse: () => profiles.first);
+    profileChosen = profiles.length <= 1;
+  }
+
+  Future<void> _saveProfiles() => _prefs.setString('profiles', jsonEncode(profiles.map((p) => p.toJson()).toList()));
+
+  Future<void> selectProfile(Profile p) async {
+    profile = p;
+    profileChosen = true;
+    await _prefs.setString('currentProfile', p.id);
+    if (current != null) _loadScoped();
+    _applyFilter();
+    notifyListeners();
+  }
+
+  /// Revient à l'écran « Qui regarde ? ».
+  void askProfile() {
+    profileChosen = false;
+    notifyListeners();
+  }
+
+  Future<Profile> addProfile(String name, int color, bool kids) async {
+    final p = Profile(id: 'p${DateTime.now().millisecondsSinceEpoch}', name: name, color: color, kids: kids);
+    profiles.add(p);
+    await _saveProfiles();
+    notifyListeners();
+    return p;
+  }
+
+  Future<void> updateProfile(Profile p, {String? name, int? color, bool? kids}) async {
+    if (name != null) p.name = name;
+    if (color != null) p.color = color;
+    if (kids != null) p.kids = kids;
+    await _saveProfiles();
+    if (p.id == profile.id) _applyFilter();
+    notifyListeners();
+  }
+
+  Future<void> deleteProfile(Profile p) async {
+    if (profiles.length <= 1) return;
+    profiles.removeWhere((x) => x.id == p.id);
+    // Efface ses données sur tous les comptes
+    for (final k in _prefs.getKeys().toList()) {
+      if (k.endsWith('#${p.id}')) await _prefs.remove(k);
+    }
+    await _saveProfiles();
+    if (profile.id == p.id) await selectProfile(profiles.first);
+    notifyListeners();
+  }
 
   void _attach(Account a) {
     current = a;
     api = XtreamApi(a, userAgent: userAgent);
+    _loadScoped();
+  }
+
+  void _loadScoped() {
     favorites = (_prefs.getStringList('fav|$_scope') ?? []).toSet();
     recentChannels =
         (_prefs.getStringList('recent|$_scope') ?? []).map(int.tryParse).whereType<int>().toList();
@@ -217,8 +287,9 @@ class AppState extends ChangeNotifier {
   }
 
   void _applyFilter() {
+ final hide = hideAdult || profile.kids;
     Set<String> adult(List<XCategory>? cats) =>
-        hideAdult ? (cats ?? []).where((c) => _adultRe.hasMatch(c.name)).map((c) => c.id).toSet() : <String>{};
+        hide ? (cats ?? []).where((c) => _adultRe.hasMatch(c.name)).map((c) => c.id).toSet() : <String>{};
     final aLive = adult(_raw.liveCats), aVod = adult(_raw.vodCats), aSer = adult(_raw.seriesCats);
     liveCats = (_raw.liveCats ?? []).where((c) => !aLive.contains(c.id)).toList();
     vodCats = (_raw.vodCats ?? []).where((c) => !aVod.contains(c.id)).toList();

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -20,7 +21,7 @@ class _HomeScreenState extends State<HomeScreen> {
   List<Series> recentSeries = [];
   List<MapEntry<XCategory, List<Movie>>> movieRows = [];
   List<MapEntry<XCategory, List<Series>>> seriesRows = [];
-  Object? hero;
+  List<Object> heroes = [];
   int _version = -1;
 
   void _compute() {
@@ -51,14 +52,13 @@ class _HomeScreenState extends State<HomeScreen> {
       if (seriesRows.length >= 4) break;
     }
 
-    if (hero == null || (hero is Movie && !s.movies.contains(hero)) || (hero is Series && !s.series.contains(hero))) {
-      final candidates = <Object>[
-        ...recentSeries.where((x) => x.backdrop.isNotEmpty).take(10),
-        ...recentMovies.where((x) => x.poster.isNotEmpty).take(10),
-      ];
-      if (candidates.isEmpty) candidates.addAll(recentSeries.where((x) => x.poster.isNotEmpty).take(10));
-      hero = candidates.isEmpty ? null : candidates[math.Random().nextInt(candidates.length)];
-    }
+    final candidates = <Object>[
+      ...recentSeries.where((x) => x.backdrop.isNotEmpty).take(8),
+      ...recentMovies.where((x) => x.poster.isNotEmpty).take(8),
+    ];
+    if (candidates.isEmpty) candidates.addAll(recentSeries.where((x) => x.poster.isNotEmpty).take(8));
+    candidates.shuffle(math.Random());
+    heroes = candidates.take(6).toList();
   }
 
   @override
@@ -101,19 +101,12 @@ class _HomeScreenState extends State<HomeScreen> {
         return ListView(
           padding: EdgeInsets.only(bottom: wide ? 40 : 24),
           children: [
-            if (hero != null)
-              _Hero(item: hero!, onOpen: () {
-                final h = hero!;
-                if (h is Movie) Menus.openMovie(context, h);
-                if (h is Series) Menus.openSeries(context, h);
-              }, onPlay: () {
-                final h = hero!;
-                if (h is Movie) Launcher.playMovie(context, h);
-                if (h is Series) Menus.openSeries(context, h);
-              }),
-            if (hero == null) SizedBox(height: wide ? 30 : MediaQuery.paddingOf(context).top + 64),
+            if (heroes.isNotEmpty) _HeroCarousel(items: heroes),
+            if (heroes.isEmpty) SizedBox(height: wide ? 30 : MediaQuery.paddingOf(context).top + 64),
             Rail(
               title: 'Continuer à regarder',
+              actionLabel: 'Gérer',
+              onAction: () => _manageContinue(context),
               count: cont.length,
               itemWidth: wideW,
               height: wideH,
@@ -134,14 +127,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 );
               },
             ),
-            if (cont.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
-                child: Text(
-                  wide ? 'Astuce : maintiens OK (ou ☰) sur une vignette pour la retirer' : 'Astuce : appui long pour retirer',
-                  style: const TextStyle(color: C.muted, fontSize: 11.5),
-                ),
-              ),
             if (channelRow.isNotEmpty)
               Rail(
                 title: favChannels.isNotEmpty ? 'Mes chaînes' : 'Chaînes récentes',
@@ -203,11 +188,160 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
+/// Liste « Continuer à regarder » avec retrait (accessible avec n'importe quelle télécommande).
+Future<void> _manageContinue(BuildContext context) {
+  return showModalBottomSheet(
+    context: context,
+    backgroundColor: C.surface,
+    isScrollControlled: true,
+    showDragHandle: true,
+    constraints: const BoxConstraints(maxWidth: 640),
+    builder: (ctx) => SizedBox(
+      height: MediaQuery.sizeOf(ctx).height * 0.75,
+      child: ListenableBuilder(
+        listenable: AppState.I,
+        builder: (ctx, _) {
+          final list = AppState.I.continueWatching;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 0, 20, 4),
+                child: Text('Continuer à regarder', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+              ),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+                child: Text('Choisis un titre pour le retirer ou le marquer comme vu.',
+                    style: TextStyle(color: C.muted, fontSize: 13)),
+              ),
+              Expanded(
+                child: list.isEmpty
+                    ? const EmptyState(Icons.check_circle_outline_rounded, 'Plus rien en cours.')
+                    : ListView.builder(
+                        itemCount: list.length,
+                        itemBuilder: (_, i) {
+                          final e = list[i];
+                          final pos = asInt(e.value['pos']);
+                          final dur = math.max(1, asInt(e.value['dur']));
+                          return ListTile(
+                            autofocus: i == 0,
+                            leading: SizedBox(
+                              width: 72,
+                              height: 42,
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(6),
+                                child: NetImage(asStr(e.value['image']), label: asStr(e.value['title']), cacheWidth: 160),
+                              ),
+                            ),
+                            title: Text(asStr(e.value['title']), maxLines: 1, overflow: TextOverflow.ellipsis),
+                            subtitle: Text(
+                              asStr(e.value['sub']).isNotEmpty ? asStr(e.value['sub']) : '${(pos * 100 / dur).round()} % vu',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: C.muted),
+                            ),
+                            trailing: const Icon(Icons.more_horiz_rounded),
+                            onTap: () => Menus.continueEntry(ctx, e.key, e.value),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          );
+        },
+      ),
+    ),
+  );
+}
+
+/// Grande affiche qui change toute seule (pause dès qu'on navigue dessus).
+class _HeroCarousel extends StatefulWidget {
+  final List<Object> items;
+  const _HeroCarousel({required this.items});
+
+  @override
+  State<_HeroCarousel> createState() => _HeroCarouselState();
+}
+
+class _HeroCarouselState extends State<_HeroCarousel> {
+  int index = 0;
+  bool paused = false;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 8), (_) {
+      if (!mounted || paused || widget.items.length < 2) return;
+      setState(() => index = (index + 1) % widget.items.length);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final items = widget.items;
+    if (index >= items.length) index = 0;
+    final item = items[index];
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onFocusChange: (f) => paused = f,
+      child: Stack(
+        children: [
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 700),
+            switchInCurve: Curves.easeOut,
+            switchOutCurve: Curves.easeIn,
+            child: _Hero(
+              key: ValueKey(item),
+              item: item,
+              onOpen: () {
+                if (item is Movie) Menus.openMovie(context, item);
+                if (item is Series) Menus.openSeries(context, item);
+              },
+              onPlay: () {
+                if (item is Movie) Launcher.playMovie(context, item);
+                if (item is Series) Menus.openSeries(context, item);
+              },
+            ),
+          ),
+          if (items.length > 1)
+            Positioned(
+              right: 20,
+              bottom: 10,
+              child: Row(
+                children: [
+                  for (var i = 0; i < items.length; i++)
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 300),
+                      margin: const EdgeInsets.only(left: 5),
+                      width: i == index ? 18 : 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: i == index ? Colors.white : Colors.white38,
+                        borderRadius: BorderRadius.circular(3),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class _Hero extends StatelessWidget {
   final Object item;
   final VoidCallback onOpen;
   final VoidCallback onPlay;
-  const _Hero({required this.item, required this.onOpen, required this.onPlay});
+  const _Hero({super.key, required this.item, required this.onOpen, required this.onPlay});
 
   @override
   Widget build(BuildContext context) {

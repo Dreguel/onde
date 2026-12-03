@@ -8,6 +8,7 @@ import '../core/theme.dart';
 import '../core/errors.dart';
 import '../core/native.dart';
 import '../core/updater.dart';
+import 'profiles_screen.dart';
 import '../widgets/common.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -66,6 +67,24 @@ class SettingsScreen extends StatelessWidget {
                   padding: EdgeInsets.fromLTRB(8, 0, 8, 12),
                   child: Text('Réglages', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900)),
                 ),
+              _Section('Profil', [
+                ListTile(
+                  leading: ProfileAvatar(profile: s.profile, size: 36),
+                  title: Text(s.profile.name),
+                  subtitle: Text(s.profile.kids ? 'Profil enfant' : '${s.profiles.length} profil(s) sur cet appareil'),
+                  trailing: const Icon(Icons.swap_horiz_rounded),
+                  onTap: () {
+                    Navigator.of(context).popUntil((r) => r.isFirst);
+                    s.askProfile();
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.manage_accounts_outlined),
+                  title: const Text('Ajouter ou gérer les profils'),
+                  onTap: () => Navigator.of(context)
+                      .push(MaterialPageRoute(builder: (_) => const ProfilesScreen(startInEdit: true))),
+                ),
+              ]),
               _Section('Compte', [
                 ListTile(
                   leading: const Icon(Icons.account_circle_outlined),
@@ -158,9 +177,11 @@ class SettingsScreen extends StatelessWidget {
                 SwitchListTile(
                   secondary: const Icon(Icons.shield_outlined),
                   title: const Text('Masquer les catégories adultes'),
-                  subtitle: const Text('Cache les catégories « XXX », « Adultes », « +18 »…'),
-                  value: s.hideAdult,
-                  onChanged: s.setHideAdult,
+                  subtitle: Text(s.profile.kids
+                      ? 'Toujours actif sur un profil enfant'
+                      : 'Cache les catégories « XXX », « Adultes », « +18 »…'),
+                  value: s.hideAdult || s.profile.kids,
+                  onChanged: s.profile.kids ? null : s.setHideAdult,
                 ),
               ]),
               _Section('À propos', [

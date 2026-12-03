@@ -93,11 +93,31 @@ def patch_android():
         )
         # …et on ajoute les alias juste après </activity> (le premier = MainActivity)
         m = m.replace("</activity>", "</activity>\n" + aliases, 1)
+    if "androidx.core.content.FileProvider" not in m:
+        m = m.replace(
+            "</application>",
+            '        <provider\n'
+            '            android:name="androidx.core.content.FileProvider"\n'
+            '            android:authorities="${applicationId}.updates"\n'
+            '            android:exported="false"\n'
+            '            android:grantUriPermissions="true">\n'
+            '            <meta-data\n'
+            '                android:name="android.support.FILE_PROVIDER_PATHS"\n'
+            '                android:resource="@xml/update_paths"/>\n'
+            '        </provider>\n'
+            "    </application>",
+            1,
+        )
     if 'android:largeHeap' not in m:
         m = m.replace("<application", '<application\n        android:largeHeap="true"', 1)
     # Le lecteur gère lui-même l'orientation ; on évite que l'activité redémarre
     write(manifest_p, m)
     print("AndroidManifest.xml OK")
+
+    xml_dir = os.path.join(main, "res", "xml")
+    os.makedirs(xml_dir, exist_ok=True)
+    write(os.path.join(xml_dir, "update_paths.xml"),
+          '<?xml version="1.0" encoding="utf-8"?>\n<paths>\n    <cache-path name="updates" path="."/>\n</paths>\n')
 
     # Bannières Android TV
     drawable = os.path.join(main, "res", "drawable")
@@ -122,6 +142,17 @@ def patch_android():
                     os.remove(os.path.join(path, f))
     print("Icônes Android OK")
     patch_main_activity()
+
+    app_kts = os.path.join(ROOT, "android", "app", "build.gradle.kts")
+    app_groovy = os.path.join(ROOT, "android", "app", "build.gradle")
+    if os.path.exists(app_kts):
+        g = read(app_kts)
+        if "androidx.core:core" not in g:
+            write(app_kts, g + '\ndependencies {\n    implementation("androidx.core:core:1.13.1")\n}\n')
+    elif os.path.exists(app_groovy):
+        g = read(app_groovy)
+        if "androidx.core:core" not in g:
+            write(app_groovy, g + "\ndependencies {\n    implementation 'androidx.core:core:1.13.1'\n}\n")
 
     # Certains modules (ex. bonsoir 5) visent une vieille version d'Android :
     # on force une compileSdk récente pour tous les modules Android.
@@ -194,7 +225,12 @@ def patch_android():
 MAIN_ACTIVITY = """package com.dreguel.onde
 
 import android.app.PendingIntent
+import android.app.UiModeManager
 import android.content.ComponentName
+import android.content.Context
+import android.content.res.Configuration
+import android.net.wifi.WifiManager
+import androidx.core.content.FileProvider
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.PackageInstaller
@@ -213,6 +249,30 @@ class MainActivity : FlutterActivity() {
             when (call.method) {
                 "cacheDir" -> result.success(cacheDir.absolutePath)
                 "getIcon" -> result.success(isAltIcon())
+                "isTv" -> result.success(isTv())
+                "multicast" -> {
+                    setMulticast(call.argument<Boolean>("on") == true)
+                    result.success(true)
+                }
+                "canInstall" -> result.success(
+                    if (Build.VERSION.SDK_INT >= 26) packageManager.canRequestPackageInstalls() else true)
+                "openInstallSettings" -> {
+                    try {
+                        startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.success(false)
+                    }
+                }
+                "installIntent" -> {
+                    val path = call.argument<String>("path")
+                    try {
+                        installWithIntent(File(path!!))
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.error("INSTALL", e.toString(), null)
+                    }
+                }
                 "setIcon" -> {
                     try {
                         setAltIcon(call.argument<Boolean>("alt") == true)
@@ -239,6 +299,40 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private var multicastLock: WifiManager.MulticastLock? = null
+
+    private fun isTv(): Boolean {
+        val ui = getSystemService(Context.UI_MODE_SERVICE) as UiModeManager
+        return ui.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION ||
+            packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
+            packageManager.hasSystemFeature("amazon.hardware.fire_tv")
+    }
+
+    // Nécessaire pour trouver les TV DLNA sur le Wi-Fi
+    private fun setMulticast(on: Boolean) {
+        val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+        if (on) {
+            if (multicastLock == null) {
+                multicastLock = wifi.createMulticastLock("utopia-cast").apply {
+                    setReferenceCounted(false)
+                    acquire()
+                }
+            }
+        } else {
+            multicastLock?.release()
+            multicastLock = null
+        }
+    }
+
+    // Installation « classique » : ouvre l'écran d'installation d'Android (marche aussi sur Fire TV)
+    private fun installWithIntent(file: File) {
+        val uri = FileProvider.getUriForFile(this, "$packageName.updates", file)
+        val intent = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, "application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        startActivity(intent)
+    }
+
     private fun alias(name: String) = ComponentName(this, "$packageName.$name")
 
     private fun isAltIcon(): Boolean =
@@ -255,13 +349,6 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun installApk(file: File) {
-        if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
-            try {
-                startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
-            } catch (e: Exception) {
-                // Certains appareils (Fire TV) n'ont pas cet écran : Android demandera lui-même
-            }
-        }
         val installer = packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
         val sessionId = installer.createSession(params)
