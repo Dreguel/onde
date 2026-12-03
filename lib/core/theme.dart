@@ -18,7 +18,6 @@ ThemeData buildTheme() {
   return base.copyWith(
     pageTransitionsTheme: const PageTransitionsTheme(builders: {
       TargetPlatform.android: ZoomPageTransitionsBuilder(),
-      TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
       TargetPlatform.linux: ZoomPageTransitionsBuilder(),
     }),
     listTileTheme: const ListTileThemeData(
