@@ -1,0 +1,369 @@
+// Modèles de données Xtream Codes + helpers de parsing tolérants
+// (les serveurs Xtream renvoient souvent des nombres en texte, des null, etc.)
+
+String asStr(dynamic v) {
+  if (v == null) return '';
+  return v.toString();
+}
+
+int asInt(dynamic v) {
+  if (v == null) return 0;
+  if (v is int) return v;
+  if (v is double) return v.round();
+  return int.tryParse(v.toString().trim()) ?? double.tryParse(v.toString().trim())?.round() ?? 0;
+}
+
+double asDouble(dynamic v) {
+  if (v == null) return 0;
+  if (v is num) return v.toDouble();
+  return double.tryParse(v.toString().trim().replaceAll(',', '.')) ?? 0;
+}
+
+String firstNonEmpty(List<dynamic> values) {
+  for (final v in values) {
+    final s = asStr(v).trim();
+    if (s.isNotEmpty && s != 'null') return s;
+  }
+  return '';
+}
+
+String imageFrom(dynamic v) {
+  if (v is List) {
+    for (final e in v) {
+      final s = asStr(e).trim();
+      if (s.startsWith('http')) return s;
+    }
+    return '';
+  }
+  final s = asStr(v).trim();
+  return s.startsWith('http') ? s : '';
+}
+
+class Account {
+  final String name;
+  final String server; // ex: http://exemple.com:8080 (sans slash final)
+  final String username;
+  final String password;
+
+  Account({required this.name, required this.server, required this.username, required this.password});
+
+  String get id => '$server|$username';
+
+  Map<String, dynamic> toJson() => {'name': name, 'server': server, 'username': username, 'password': password};
+
+  factory Account.fromJson(Map<String, dynamic> j) => Account(
+        name: asStr(j['name']),
+        server: asStr(j['server']),
+        username: asStr(j['username']),
+        password: asStr(j['password']),
+      );
+
+  static String normalizeServer(String input) {
+    var s = input.trim();
+    if (s.isEmpty) return s;
+    if (!s.startsWith('http://') && !s.startsWith('https://')) s = 'http://$s';
+    // On retire un éventuel chemin (player_api.php, get.php...) collé par l'utilisateur
+    final uri = Uri.tryParse(s);
+    if (uri != null && uri.host.isNotEmpty) {
+      s = '${uri.scheme}://${uri.host}${uri.hasPort ? ':${uri.port}' : ''}';
+    }
+    while (s.endsWith('/')) {
+      s = s.substring(0, s.length - 1);
+    }
+    return s;
+  }
+}
+
+class XCategory {
+  final String id;
+  final String name;
+  XCategory(this.id, this.name);
+
+  factory XCategory.fromJson(Map<String, dynamic> j) => XCategory(asStr(j['category_id']), asStr(j['category_name']).trim());
+}
+
+class LiveChannel {
+  final int id;
+  final String name;
+  final String logo;
+  final String categoryId;
+  final String epgId;
+  final int num;
+  final bool hasArchive;
+
+  LiveChannel({
+    required this.id,
+    required this.name,
+    required this.logo,
+    required this.categoryId,
+    required this.epgId,
+    required this.num,
+    required this.hasArchive,
+  });
+
+  factory LiveChannel.fromJson(Map<String, dynamic> j) => LiveChannel(
+        id: asInt(j['stream_id']),
+        name: asStr(j['name']).trim(),
+        logo: imageFrom(j['stream_icon']),
+        categoryId: asStr(j['category_id']),
+        epgId: asStr(j['epg_channel_id']),
+        num: asInt(j['num']),
+        hasArchive: asInt(j['tv_archive']) == 1,
+      );
+}
+
+class Movie {
+  final int id;
+  final String name;
+  final String poster;
+  final String categoryId;
+  final double rating;
+  final String extension;
+  final int added;
+
+  Movie({
+    required this.id,
+    required this.name,
+    required this.poster,
+    required this.categoryId,
+    required this.rating,
+    required this.extension,
+    required this.added,
+  });
+
+  factory Movie.fromJson(Map<String, dynamic> j) => Movie(
+        id: asInt(j['stream_id']),
+        name: asStr(j['name']).trim(),
+        poster: imageFrom(j['stream_icon']),
+        categoryId: asStr(j['category_id']),
+        rating: asDouble(j['rating']),
+        extension: firstNonEmpty([j['container_extension'], 'mp4']),
+        added: asInt(j['added']),
+      );
+}
+
+class Series {
+  final int id;
+  final String name;
+  final String poster;
+  final String categoryId;
+  final double rating;
+  final String plot;
+  final String genre;
+  final String year;
+  final String backdrop;
+  final int lastModified;
+
+  Series({
+    required this.id,
+    required this.name,
+    required this.poster,
+    required this.categoryId,
+    required this.rating,
+    required this.plot,
+    required this.genre,
+    required this.year,
+    required this.backdrop,
+    required this.lastModified,
+  });
+
+  factory Series.fromJson(Map<String, dynamic> j) => Series(
+        id: asInt(j['series_id']),
+        name: asStr(j['name']).trim(),
+        poster: imageFrom(j['cover']),
+        categoryId: asStr(j['category_id']),
+        rating: asDouble(j['rating']),
+        plot: asStr(j['plot']).trim(),
+        genre: asStr(j['genre']).trim(),
+        year: firstNonEmpty([j['year'], j['releaseDate'], j['release_date']]),
+        backdrop: imageFrom(j['backdrop_path']),
+        lastModified: asInt(j['last_modified']),
+      );
+}
+
+class MovieInfo {
+  final String plot;
+  final String genre;
+  final String cast;
+  final String director;
+  final String releaseDate;
+  final String duration;
+  final String backdrop;
+  final String poster;
+  final double rating;
+  final String trailer;
+
+  MovieInfo({
+    required this.plot,
+    required this.genre,
+    required this.cast,
+    required this.director,
+    required this.releaseDate,
+    required this.duration,
+    required this.backdrop,
+    required this.poster,
+    required this.rating,
+    required this.trailer,
+  });
+
+  factory MovieInfo.fromJson(dynamic raw) {
+    final j = (raw is Map && raw['info'] is Map) ? Map<String, dynamic>.from(raw['info']) : <String, dynamic>{};
+    return MovieInfo(
+      plot: firstNonEmpty([j['plot'], j['description']]),
+      genre: asStr(j['genre']),
+      cast: firstNonEmpty([j['cast'], j['actors']]),
+      director: asStr(j['director']),
+      releaseDate: firstNonEmpty([j['releasedate'], j['release_date'], j['year']]),
+      duration: asStr(j['duration']),
+      backdrop: imageFrom(j['backdrop_path']),
+      poster: firstNonEmpty([imageFrom(j['movie_image']), imageFrom(j['cover_big'])]),
+      rating: asDouble(j['rating']),
+      trailer: asStr(j['youtube_trailer']),
+    );
+  }
+}
+
+class Episode {
+  final String id;
+  final int season;
+  final int number;
+  final String title;
+  final String extension;
+  final String plot;
+  final String image;
+  final int durationSecs;
+
+  Episode({
+    required this.id,
+    required this.season,
+    required this.number,
+    required this.title,
+    required this.extension,
+    required this.plot,
+    required this.image,
+    required this.durationSecs,
+  });
+
+  factory Episode.fromJson(Map<String, dynamic> j, int seasonFallback) {
+    final info = j['info'] is Map ? Map<String, dynamic>.from(j['info']) : <String, dynamic>{};
+    final s = asInt(j['season']);
+    return Episode(
+      id: asStr(j['id']),
+      season: s == 0 ? seasonFallback : s,
+      number: asInt(j['episode_num']),
+      title: asStr(j['title']).trim(),
+      extension: firstNonEmpty([j['container_extension'], 'mp4']),
+      plot: asStr(info['plot']).trim(),
+      image: imageFrom(info['movie_image']),
+      durationSecs: asInt(info['duration_secs']),
+    );
+  }
+}
+
+class SeriesInfo {
+  final String plot;
+  final String cast;
+  final String genre;
+  final String backdrop;
+  final String releaseDate;
+  final Map<int, List<Episode>> seasons;
+
+  SeriesInfo({
+    required this.plot,
+    required this.cast,
+    required this.genre,
+    required this.backdrop,
+    required this.releaseDate,
+    required this.seasons,
+  });
+
+  factory SeriesInfo.fromJson(dynamic raw) {
+    final root = raw is Map ? Map<String, dynamic>.from(raw) : <String, dynamic>{};
+    final info = root['info'] is Map ? Map<String, dynamic>.from(root['info']) : <String, dynamic>{};
+    final seasons = <int, List<Episode>>{};
+    final eps = root['episodes'];
+    void addList(dynamic list, int seasonNum) {
+      if (list is! List) return;
+      for (final e in list) {
+        if (e is Map) {
+          final ep = Episode.fromJson(Map<String, dynamic>.from(e), seasonNum);
+          seasons.putIfAbsent(ep.season, () => []).add(ep);
+        }
+      }
+    }
+
+    if (eps is Map) {
+      eps.forEach((k, v) => addList(v, asInt(k)));
+    } else if (eps is List) {
+      // Certains serveurs renvoient une liste de listes
+      for (var i = 0; i < eps.length; i++) {
+        addList(eps[i], i + 1);
+      }
+    }
+    for (final list in seasons.values) {
+      list.sort((a, b) => a.number.compareTo(b.number));
+    }
+    return SeriesInfo(
+      plot: asStr(info['plot']).trim(),
+      cast: asStr(info['cast']).trim(),
+      genre: asStr(info['genre']).trim(),
+      backdrop: imageFrom(info['backdrop_path']),
+      releaseDate: firstNonEmpty([info['releaseDate'], info['release_date']]),
+      seasons: seasons,
+    );
+  }
+}
+
+class EpgEntry {
+  final String title;
+  final String description;
+  final DateTime start;
+  final DateTime end;
+
+  EpgEntry(this.title, this.description, this.start, this.end);
+
+  bool get isNow {
+    final n = DateTime.now();
+    return n.isAfter(start) && n.isBefore(end);
+  }
+
+  double get progress {
+    final total = end.difference(start).inSeconds;
+    if (total <= 0) return 0;
+    return (DateTime.now().difference(start).inSeconds / total).clamp(0.0, 1.0);
+  }
+}
+
+class AccountStatus {
+  final String status;
+  final DateTime? expires;
+  final int activeConnections;
+  final int maxConnections;
+
+  AccountStatus(this.status, this.expires, this.activeConnections, this.maxConnections);
+}
+
+/// Ce qu'on donne au lecteur.
+enum MediaKind { live, movie, episode }
+
+class PlayItem {
+  final MediaKind kind;
+  final String key; // identifiant unique pour la reprise / favoris
+  final String title;
+  final String subtitle;
+  final String image;
+  final List<String> urls; // URL principale + secours
+  final int? streamId; // pour l'EPG en live
+  final Map<String, dynamic> meta; // infos pour "continuer à regarder"
+
+  PlayItem({
+    required this.kind,
+    required this.key,
+    required this.title,
+    this.subtitle = '',
+    this.image = '',
+    required this.urls,
+    this.streamId,
+    this.meta = const {},
+  });
+}

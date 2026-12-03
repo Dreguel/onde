@@ -1,0 +1,14 @@
+# Généré par flutter create dans GitHub Actions
+/android/
+/ios/
+/test/
+.dart_tool/
+.packages
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+pubspec.lock
+.idea/
+*.iml
+.metadata
+/keys/

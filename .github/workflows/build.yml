@@ -1,0 +1,126 @@
+name: Build ONDE
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: APK Android / Android TV / Fire TV
+    runs-on: ubuntu-latest
+    env:
+      ONDE_KEYSTORE_PASSWORD: ${{ secrets.ONDE_KEYSTORE_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Clé de signature (facultative)
+        env:
+          KS: ${{ secrets.ONDE_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > "$RUNNER_TEMP/onde.jks"
+            echo "ONDE_KEYSTORE_PATH=$RUNNER_TEMP/onde.jks" >> "$GITHUB_ENV"
+            echo "Clé de signature trouvée"
+          else
+            echo "Pas de secret ONDE_KEYSTORE_B64 : APK signé avec une clé de debug"
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Générer le projet Android
+        run: |
+          flutter --version
+          flutter create --platforms=android --org com.dreguel --project-name onde .
+          python3 -m pip install --break-system-packages pillow || python3 -m pip install pillow
+          python3 tool/patch_platforms.py
+          rm -rf test
+
+      - name: Dépendances
+        run: flutter pub get
+
+      - name: Analyse
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings lib
+
+      - name: Compiler l'APK
+        run: flutter build apk --release
+
+      - name: Renommer
+        run: cp build/app/outputs/flutter-apk/app-release.apk ONDE.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ONDE-android
+          path: ONDE.apk
+
+      - name: Publier (release "latest")
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: ONDE (dernière version)
+          prerelease: false
+          make_latest: true
+          body: |
+            Build #${{ github.run_number }} — ${{ github.sha }}
+
+            **Fire TV / Android TV** : avec l'appli Downloader, tape
+            `https://github.com/${{ github.repository }}/releases/latest/download/ONDE.apk`
+          files: ONDE.apk
+
+  ios:
+    name: IPA iPhone / iPad (non signée)
+    needs: android
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Générer le projet iOS
+        run: |
+          flutter create --platforms=ios --org com.dreguel --project-name onde .
+          python3 -m pip install --break-system-packages pillow || python3 -m pip install pillow
+          python3 tool/patch_platforms.py
+          rm -rf test
+
+      - name: Compiler
+        run: |
+          flutter pub get
+          flutter build ios --release --no-codesign
+
+      - name: Créer l'IPA
+        run: |
+          mkdir -p Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -qr ONDE.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ONDE-ios
+          path: ONDE.ipa
+
+      - name: Ajouter l'IPA à la release
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          files: ONDE.ipa

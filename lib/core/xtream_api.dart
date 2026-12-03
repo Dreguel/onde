@@ -1,0 +1,180 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+
+import 'models.dart';
+
+class XtreamException implements Exception {
+  final String message;
+  XtreamException(this.message);
+  @override
+  String toString() => message;
+}
+
+// ---- Parsing dans un isolate (les listes peuvent faire des dizaines de milliers d'entrées) ----
+
+List<Map<String, dynamic>> _mapList(dynamic decoded) {
+  if (decoded is List) {
+    return decoded.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+  }
+  if (decoded is Map) {
+    // Certains serveurs renvoient {"0": {...}, "1": {...}}
+    return decoded.values.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+  }
+  return [];
+}
+
+List<XCategory> _parseCategories(String body) => _mapList(jsonDecode(body)).map(XCategory.fromJson).toList();
+List<LiveChannel> _parseLive(String body) =>
+    _mapList(jsonDecode(body)).map(LiveChannel.fromJson).where((c) => c.id != 0).toList();
+List<Movie> _parseMovies(String body) =>
+    _mapList(jsonDecode(body)).map(Movie.fromJson).where((m) => m.id != 0).toList();
+List<Series> _parseSeries(String body) =>
+    _mapList(jsonDecode(body)).map(Series.fromJson).where((s) => s.id != 0).toList();
+
+String _decodeB64(String s) {
+  if (s.isEmpty) return s;
+  try {
+    return utf8.decode(base64.decode(base64.normalize(s.trim())), allowMalformed: true);
+  } catch (_) {
+    return s;
+  }
+}
+
+DateTime? _parseEpgTime(dynamic ts, dynamic str) {
+  final t = asInt(ts);
+  if (t > 0) return DateTime.fromMillisecondsSinceEpoch(t * 1000);
+  final s = asStr(str);
+  if (s.isEmpty) return null;
+  return DateTime.tryParse(s.replaceFirst(' ', 'T'));
+}
+
+class XtreamApi {
+  final Account account;
+  String userAgent;
+
+  XtreamApi(this.account, {required this.userAgent});
+
+  static final http.Client _client = http.Client();
+
+  Map<String, String> get headers => {'User-Agent': userAgent, 'Accept': '*/*'};
+
+  Uri _api([Map<String, String> extra = const {}]) {
+    return Uri.parse('${account.server}/player_api.php').replace(queryParameters: {
+      'username': account.username,
+      'password': account.password,
+      ...extra,
+    });
+  }
+
+  Future<String> _get(Map<String, String> params, {Duration timeout = const Duration(seconds: 45)}) async {
+    Object? lastError;
+    // 3 tentatives : les serveurs Xtream sont souvent capricieux
+    for (var attempt = 0; attempt < 3; attempt++) {
+      try {
+        final res = await _client.get(_api(params), headers: headers).timeout(timeout);
+        if (res.statusCode == 200) {
+          return utf8.decode(res.bodyBytes, allowMalformed: true);
+        }
+        if (res.statusCode == 401 || res.statusCode == 403) {
+          throw XtreamException('Accès refusé par le serveur (${res.statusCode}). Vérifie tes identifiants.');
+        }
+        lastError = XtreamException('Erreur serveur ${res.statusCode}');
+      } on XtreamException {
+        rethrow;
+      } catch (e) {
+        lastError = e;
+      }
+      await Future.delayed(Duration(milliseconds: 600 * (attempt + 1)));
+    }
+    throw XtreamException('Impossible de joindre le serveur : $lastError');
+  }
+
+  Future<AccountStatus> authenticate() async {
+    final body = await _get({}, timeout: const Duration(seconds: 25));
+    dynamic decoded;
+    try {
+      decoded = jsonDecode(body);
+    } catch (_) {
+      throw XtreamException("Réponse inattendue du serveur. Vérifie l'URL.");
+    }
+    if (decoded is! Map || decoded['user_info'] is! Map) {
+      throw XtreamException("Ce serveur ne répond pas comme un serveur Xtream Codes.");
+    }
+    final u = Map<String, dynamic>.from(decoded['user_info']);
+    if (asInt(u['auth']) != 1) {
+      throw XtreamException('Identifiants incorrects.');
+    }
+    final exp = asInt(u['exp_date']);
+    return AccountStatus(
+      asStr(u['status']),
+      exp > 0 ? DateTime.fromMillisecondsSinceEpoch(exp * 1000) : null,
+      asInt(u['active_cons']),
+      asInt(u['max_connections']),
+    );
+  }
+
+  Future<List<XCategory>> liveCategories() async => compute(_parseCategories, await _get({'action': 'get_live_categories'}));
+  Future<List<XCategory>> vodCategories() async => compute(_parseCategories, await _get({'action': 'get_vod_categories'}));
+  Future<List<XCategory>> seriesCategories() async =>
+      compute(_parseCategories, await _get({'action': 'get_series_categories'}));
+
+  Future<List<LiveChannel>> liveStreams() async =>
+      compute(_parseLive, await _get({'action': 'get_live_streams'}, timeout: const Duration(seconds: 90)));
+  Future<List<Movie>> vodStreams() async =>
+      compute(_parseMovies, await _get({'action': 'get_vod_streams'}, timeout: const Duration(seconds: 120)));
+  Future<List<Series>> seriesList() async =>
+      compute(_parseSeries, await _get({'action': 'get_series'}, timeout: const Duration(seconds: 120)));
+
+  Future<MovieInfo> movieInfo(int id) async {
+    final body = await _get({'action': 'get_vod_info', 'vod_id': '$id'});
+    try {
+      return MovieInfo.fromJson(jsonDecode(body));
+    } catch (_) {
+      return MovieInfo.fromJson(null);
+    }
+  }
+
+  Future<SeriesInfo> seriesInfo(int id) async {
+    final body = await _get({'action': 'get_series_info', 'series_id': '$id'});
+    return SeriesInfo.fromJson(jsonDecode(body));
+  }
+
+  Future<List<EpgEntry>> shortEpg(int streamId, {int limit = 4}) async {
+    try {
+      final body = await _get({'action': 'get_short_epg', 'stream_id': '$streamId', 'limit': '$limit'},
+          timeout: const Duration(seconds: 15));
+      final decoded = jsonDecode(body);
+      final list = decoded is Map ? decoded['epg_listings'] : null;
+      if (list is! List) return [];
+      final out = <EpgEntry>[];
+      for (final e in list.whereType<Map>()) {
+        final start = _parseEpgTime(e['start_timestamp'], e['start']);
+        final end = _parseEpgTime(e['stop_timestamp'], e['end'] ?? e['stop']);
+        if (start == null || end == null) continue;
+        out.add(EpgEntry(_decodeB64(asStr(e['title'])), _decodeB64(asStr(e['description'])), start, end));
+      }
+      out.sort((a, b) => a.start.compareTo(b.start));
+      return out.where((e) => e.end.isAfter(DateTime.now())).toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  // ---- URLs de lecture ----
+  String get _u => Uri.encodeComponent(account.username);
+  String get _p => Uri.encodeComponent(account.password);
+
+  /// Live : on essaie d'abord le format choisi, puis l'autre en secours.
+  List<String> liveUrls(int id, {required bool preferHls}) {
+    final ts = '${account.server}/live/$_u/$_p/$id.ts';
+    final hls = '${account.server}/live/$_u/$_p/$id.m3u8';
+    final plain = '${account.server}/$_u/$_p/$id';
+    return preferHls ? [hls, ts, plain] : [ts, hls, plain];
+  }
+
+  List<String> movieUrls(int id, String ext) => ['${account.server}/movie/$_u/$_p/$id.$ext'];
+
+  List<String> episodeUrls(String id, String ext) => ['${account.server}/series/$_u/$_p/$id.$ext'];
+}

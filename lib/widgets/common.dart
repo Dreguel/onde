@@ -1,0 +1,434 @@
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/material.dart';
+
+import '../core/theme.dart';
+
+/// Élément cliquable au doigt ET sélectionnable à la télécommande,
+/// avec effet de zoom + contour quand il a le focus.
+class Focusable extends StatefulWidget {
+  final Widget child;
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+  final bool autofocus;
+  final double radius;
+  final double focusScale;
+  final FocusNode? focusNode;
+  final ValueChanged<bool>? onFocus;
+  final bool showBorder;
+
+  const Focusable({
+    super.key,
+    required this.child,
+    this.onTap,
+    this.onLongPress,
+    this.autofocus = false,
+    this.radius = 10,
+    this.focusScale = 1.07,
+    this.focusNode,
+    this.onFocus,
+    this.showBorder = true,
+  });
+
+  @override
+  State<Focusable> createState() => _FocusableState();
+}
+
+class _FocusableState extends State<Focusable> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return FocusableActionDetector(
+      focusNode: widget.focusNode,
+      autofocus: widget.autofocus,
+      actions: {
+        ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) {
+          widget.onTap?.call();
+          return null;
+        }),
+      },
+      onFocusChange: (f) {
+        setState(() => _focused = f);
+        if (f) {
+          Scrollable.ensureVisible(
+            context,
+            alignment: 0.5,
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+          );
+        }
+        widget.onFocus?.call(f);
+      },
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        onLongPress: widget.onLongPress,
+        child: AnimatedScale(
+          scale: _focused ? widget.focusScale : 1,
+          duration: const Duration(milliseconds: 160),
+          curve: Curves.easeOut,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(widget.radius + 2),
+              border: Border.all(
+                color: _focused && widget.showBorder ? Colors.white : Colors.transparent,
+                width: 2.5,
+              ),
+              boxShadow: _focused
+                  ? [BoxShadow(color: C.accent.withValues(alpha: 0.45), blurRadius: 18, spreadRadius: 1)]
+                  : const [],
+            ),
+            child: ClipRRect(borderRadius: BorderRadius.circular(widget.radius), child: widget.child),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class NetImage extends StatelessWidget {
+  final String url;
+  final BoxFit fit;
+  final String label;
+  final int? cacheWidth;
+
+  const NetImage(this.url, {super.key, this.fit = BoxFit.cover, this.label = '', this.cacheWidth});
+
+  Widget _placeholder() {
+    final initials = label.trim().isEmpty
+        ? ''
+        : label.trim().split(RegExp(r'\s+')).take(2).map((w) => w.isEmpty ? '' : w[0].toUpperCase()).join();
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: [C.surface2, C.surface],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+      ),
+      alignment: Alignment.center,
+      padding: const EdgeInsets.all(8),
+      child: initials.isEmpty
+          ? const Icon(Icons.movie_outlined, color: C.muted)
+          : Text(initials, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: C.muted)),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (url.isEmpty) return _placeholder();
+    return CachedNetworkImage(
+      imageUrl: url,
+      fit: fit,
+      memCacheWidth: cacheWidth,
+      fadeInDuration: const Duration(milliseconds: 200),
+      placeholder: (_, __) => Container(color: C.surface),
+      errorWidget: (_, __, ___) => _placeholder(),
+    );
+  }
+}
+
+class SectionTitle extends StatelessWidget {
+  final String text;
+  final EdgeInsets padding;
+  const SectionTitle(this.text, {super.key, this.padding = const EdgeInsets.fromLTRB(20, 18, 20, 6)});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: padding,
+        child: Text(text, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700)),
+      );
+}
+
+double posterWidth(BuildContext context) => isWide(context) ? 150 : 112;
+
+class PosterCard extends StatelessWidget {
+  final String title;
+  final String image;
+  final VoidCallback onTap;
+  final double? progress;
+  final double width;
+  final bool autofocus;
+  final String badge;
+
+  const PosterCard({
+    super.key,
+    required this.title,
+    required this.image,
+    required this.onTap,
+    required this.width,
+    this.progress,
+    this.autofocus = false,
+    this.badge = '',
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: width,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Focusable(
+            onTap: onTap,
+            autofocus: autofocus,
+            child: AspectRatio(
+              aspectRatio: 2 / 3,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  NetImage(image, label: title, cacheWidth: 360),
+                  if (badge.isNotEmpty)
+                    Positioned(
+                      top: 6,
+                      right: 6,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(color: Colors.black87, borderRadius: BorderRadius.circular(6)),
+                        child: Text(badge, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                      ),
+                    ),
+                  if (progress != null && progress! > 0)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: LinearProgressIndicator(
+                        value: progress,
+                        minHeight: 4,
+                        backgroundColor: Colors.black54,
+                        color: C.accent,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, color: C.muted)),
+        ],
+      ),
+    );
+  }
+}
+
+class WideCard extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  final String image;
+  final VoidCallback onTap;
+  final double? progress;
+  final double width;
+  final BoxFit fit;
+
+  const WideCard({
+    super.key,
+    required this.title,
+    required this.image,
+    required this.onTap,
+    required this.width,
+    this.subtitle = '',
+    this.progress,
+    this.fit = BoxFit.cover,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: width,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Focusable(
+            onTap: onTap,
+            child: AspectRatio(
+              aspectRatio: 16 / 9,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Container(color: C.surface2, child: NetImage(image, label: title, fit: fit, cacheWidth: 480)),
+                  const DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Colors.transparent, Colors.black54],
+                      ),
+                    ),
+                  ),
+                  const Center(child: Icon(Icons.play_circle_fill_rounded, size: 40, color: Colors.white70)),
+                  if (progress != null)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: LinearProgressIndicator(
+                        value: progress,
+                        minHeight: 4,
+                        backgroundColor: Colors.black54,
+                        color: C.accent,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+          if (subtitle.isNotEmpty)
+            Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: C.muted)),
+        ],
+      ),
+    );
+  }
+}
+
+/// Rangée horizontale façon Netflix.
+class Rail extends StatelessWidget {
+  final String title;
+  final int count;
+  final double itemWidth;
+  final double height;
+  final IndexedWidgetBuilder builder;
+
+  const Rail({
+    super.key,
+    required this.title,
+    required this.count,
+    required this.itemWidth,
+    required this.height,
+    required this.builder,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (count == 0) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SectionTitle(title),
+        SizedBox(
+          height: height,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            clipBehavior: Clip.none,
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+            itemCount: count,
+            separatorBuilder: (_, __) => const SizedBox(width: 14),
+            itemBuilder: builder,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class PillButton extends StatelessWidget {
+  final String label;
+  final IconData? icon;
+  final VoidCallback onTap;
+  final bool primary;
+  final bool autofocus;
+
+  const PillButton({
+    super.key,
+    required this.label,
+    required this.onTap,
+    this.icon,
+    this.primary = false,
+    this.autofocus = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Focusable(
+      onTap: onTap,
+      autofocus: autofocus,
+      radius: 8,
+      focusScale: 1.05,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+        color: primary ? Colors.white : Colors.white.withValues(alpha: 0.14),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icon != null) ...[
+              Icon(icon, color: primary ? Colors.black : Colors.white, size: 22),
+              const SizedBox(width: 8),
+            ],
+            Text(
+              label,
+              style: TextStyle(
+                color: primary ? Colors.black : Colors.white,
+                fontWeight: FontWeight.w700,
+                fontSize: 15,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class CategoryChips extends StatelessWidget {
+  final List<MapEntry<String, String>> items; // id -> nom
+  final String selected;
+  final ValueChanged<String> onSelect;
+
+  const CategoryChips({super.key, required this.items, required this.selected, required this.onSelect});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 52,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+        clipBehavior: Clip.none,
+        itemCount: items.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (_, i) {
+          final e = items[i];
+          final sel = e.key == selected;
+          return Focusable(
+            radius: 18,
+            focusScale: 1.05,
+            onTap: () => onSelect(e.key),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              alignment: Alignment.center,
+              color: sel ? Colors.white : C.surface2,
+              child: Text(
+                e.value,
+                style: TextStyle(color: sel ? Colors.black : C.text, fontWeight: FontWeight.w600, fontSize: 13),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class EmptyState extends StatelessWidget {
+  final IconData icon;
+  final String text;
+  const EmptyState(this.icon, this.text, {super.key});
+
+  @override
+  Widget build(BuildContext context) => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 48, color: C.muted),
+              const SizedBox(height: 12),
+              Text(text, textAlign: TextAlign.center, style: const TextStyle(color: C.muted)),
+            ],
+          ),
+        ),
+      );
+}
