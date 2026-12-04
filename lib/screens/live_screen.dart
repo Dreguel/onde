@@ -7,6 +7,7 @@ import '../core/app_state.dart';
 import '../core/epg_cache.dart';
 import '../core/launcher.dart';
 import '../core/models.dart';
+import '../core/sports.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
 
@@ -54,6 +55,7 @@ class _LiveScreenState extends State<LiveScreen> {
       const MapEntry('__all', 'Toutes les chaînes'),
       const MapEntry('__fav', 'Favoris'),
       const MapEntry('__recent', 'Récentes'),
+      if (Sports.of(s).isNotEmpty) const MapEntry('__sport', 'Sport'),
       for (final c in s.liveCats)
         if (used.contains(c.id)) MapEntry(c.id, c.name),
     ];
@@ -85,6 +87,8 @@ class _LiveScreenState extends State<LiveScreen> {
         ]..sort((a, b) => s.channels.indexOf(a).compareTo(s.channels.indexOf(b)));
       case '__recent':
         return s.recentChannels.map((id) => s.channelById[id]).whereType<LiveChannel>().toList();
+      case '__sport':
+        return Sports.of(s);
       default:
         return s.channels.where((c) => c.categoryId == selected).toList();
     }
@@ -196,6 +200,7 @@ class _LiveScreenState extends State<LiveScreen> {
                         for (final c in AppState.I.channels) {
                           counts[c.categoryId] = (counts[c.categoryId] ?? 0) + 1;
                         }
+                        counts['__sport'] = Sports.of(AppState.I).length;
                         final pick = await pickFromList(
                           context,
                           title: 'Catégories de chaînes',

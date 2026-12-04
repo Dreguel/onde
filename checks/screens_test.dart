@@ -9,6 +9,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:onde/core/app_state.dart';
+import 'package:onde/core/models.dart';
+import 'package:onde/core/sports.dart';
 import 'package:onde/core/theme.dart';
 import 'package:onde/main.dart';
 import 'package:onde/screens/catalog_screen.dart';
@@ -55,6 +57,53 @@ void main() {
 
   // Chaque test repart du même catalogue (les tests peuvent modifier favoris / progression)
   setUp(setupCatalog);
+
+  test('catégorie Sport : tri FR → PT → UK → ES → autres, Canal+ incluse', () {
+    var id = 0;
+    LiveChannel ch(String name, String cat) =>
+        LiveChannel(id: ++id, name: name, logo: '', categoryId: cat, epgId: '', num: id, hasArchive: false, archiveDays: 0);
+    final cats = {
+      'g': 'FRANCE | Généralistes',
+      'sp': 'SPORTS',
+      'pt': 'PORTUGAL | Desporto',
+      'uk': 'UK | Sports',
+      'es': 'ES | Deportes',
+      'ar': 'AR | beIN Sports',
+      'pl': 'POLSKA | Premium',
+    };
+    final list = [
+      ch('DE: Sky Sport Bundesliga 1', 'sp'),
+      ch('Sky Sports Main Event', 'uk'),
+      ch('SPORT TV 1 HD', 'pt'),
+      ch('Movistar LaLiga', 'es'),
+      ch('TF1 HD', 'g'),
+      ch('FR | CANAL+ FHD', 'g'),
+      ch('Canal+ Cinéma', 'g'),
+      ch('beIN Sports 1 HD', 'ar'),
+      ch('RMC Sport 1', 'sp'),
+      ch('Canal+ Sport 360', 'sp'),
+      ch('Canal+ Premium', 'pl'),
+      ch('Benfica TV', 'sp'),
+      ch('TNT Sports 1', 'sp'),
+      ch("La Chaîne L'Équipe", 'g'),
+    ];
+    final names = sortSports(list, cats).map((c) => c.name).toList();
+    expect(names, [
+      'FR | CANAL+ FHD',
+      'RMC Sport 1',
+      'Canal+ Sport 360',
+      "La Chaîne L'Équipe",
+      'SPORT TV 1 HD',
+      'Benfica TV',
+      'Sky Sports Main Event',
+      'TNT Sports 1',
+      'Movistar LaLiga',
+      'DE: Sky Sport Bundesliga 1',
+      'beIN Sports 1 HD',
+    ]);
+    expect(isCanalPlus('|FR| Canal Plus ᴴᴰ'), isTrue);
+    expect(isCanalPlus('CANAL+ SÉRIES'), isFalse);
+  });
 
   test('le filtre adulte masque la catégorie XXX', () {
     expect(AppState.I.liveCats.any((c) => c.name.contains('XXX')), isFalse);
