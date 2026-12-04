@@ -3,6 +3,9 @@
 // ignore_for_file: invalid_use_of_visible_for_testing_member
 
 import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -26,23 +29,39 @@ final _images = <String>[
   for (var i = 0; i < 8; i++) 'shots/img/logo_$i.png',
 ];
 
+/// Images décodées une fois (hors du temps simulé des tests), puis servies instantanément.
+final _decoded = <String, ui.Image>{};
+
+class _Preloaded extends ImageProvider<_Preloaded> {
+  final String path;
+  const _Preloaded(this.path);
+
+  @override
+  Future<_Preloaded> obtainKey(ImageConfiguration configuration) => SynchronousFuture(this);
+
+  @override
+  ImageStreamCompleter loadImage(_Preloaded key, ImageDecoderCallback decode) {
+    final img = _decoded[path];
+    if (img == null) throw StateError('image manquante : $path');
+    return OneFrameImageStreamCompleter(SynchronousFuture(ImageInfo(image: img.clone())));
+  }
+
+  @override
+  bool operator ==(Object other) => other is _Preloaded && other.path == path;
+
+  @override
+  int get hashCode => path.hashCode;
+}
+
 ImageProvider _resolve(String url) {
   final u = Uri.parse(url);
   final kind = u.host; // poster / backdrop / logo
   final n = u.pathSegments.isEmpty ? '0' : u.pathSegments.first;
   final ext = kind == 'logo' ? 'png' : 'jpg';
-  return FileImage(File('shots/img/${kind}_$n.$ext'));
+  return _Preloaded('shots/img/${kind}_$n.$ext');
 }
 
 Future<void> _precache(WidgetTester tester) async {
-  final ctx = tester.element(find.byType(MaterialApp).first);
-  await tester.runAsync(() async {
-    for (final p in _images) {
-      await precacheImage(FileImage(File(p)), ctx);
-    }
-    // Les images réduites (cacheWidth) se décodent aussi ici
-    await Future.delayed(const Duration(milliseconds: 400));
-  });
   for (var i = 0; i < 4; i++) {
     await tester.pump(const Duration(milliseconds: 250));
   }
@@ -71,6 +90,10 @@ Future<void> _shot(WidgetTester tester, Device d, String name, Widget? screen,
 void main() {
   setUpAll(() async {
     SharedPreferences.setMockInitialValues({});
+    for (final p in _images) {
+      final codec = await ui.instantiateImageCodec(File(p).readAsBytesSync());
+      _decoded[p] = (await codec.getNextFrame()).image;
+    }
     NetImage.resolver = _resolve;
     await loadFonts();
     await AppState.I.init();
@@ -84,38 +107,38 @@ void main() {
     }
   }
 
-  testWidgets('TV accueil', (t) => _shot(t, tv, '1_accueil', null,
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV accueil', (t) => _shot(t, tv, '1_accueil', null,
       before: () => keys(t, [LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.arrowRight])));
-  testWidgets('TV menu ouvert', (t) => _shot(t, tv, '2_menu', null,
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV menu ouvert', (t) => _shot(t, tv, '2_menu', null,
       before: () => keys(t, [LogicalKeyboardKey.arrowLeft, LogicalKeyboardKey.arrowLeft, LogicalKeyboardKey.arrowLeft])));
-  testWidgets('TV direct', (t) => _shot(t, tv, '3_direct', const LiveScreen()));
-  testWidgets('TV films', (t) => _shot(t, tv, '4_films', const CatalogScreen(kind: CatalogKind.movies)));
-  testWidgets('TV série', (t) => _shot(t, tv, '5_serie',
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV direct', (t) => _shot(t, tv, '3_direct', const LiveScreen()));
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV films', (t) => _shot(t, tv, '4_films', const CatalogScreen(kind: CatalogKind.movies)));
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV série', (t) => _shot(t, tv, '5_serie',
       SeriesDetailScreen(series: AppState.I.series.firstWhere((x) => x.id == 5002))));
-  testWidgets('TV film', (t) => _shot(t, tv, '6_film',
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV film', (t) => _shot(t, tv, '6_film',
       MovieDetailScreen(movie: AppState.I.movies.firstWhere((m) => m.id == 1007))));
-  testWidgets('TV profils', (t) async {
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV profils', (t) async {
     await AppState.I.addProfile('Léa', 1, true);
     await AppState.I.addProfile('Papa', 3, false);
     await _shot(t, tv, '7_profils', const ProfilesScreen());
   });
 
-  testWidgets('Téléphone accueil', (t) => _shot(t, phone, '1_accueil', null));
-  testWidgets('Téléphone accueil (bas)', (t) => _shot(t, phone, '2_accueil_bas', null, before: () async {
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'Téléphone accueil', (t) => _shot(t, phone, '1_accueil', null));
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'Téléphone accueil (bas)', (t) => _shot(t, phone, '2_accueil_bas', null, before: () async {
         await t.drag(find.byType(Scrollable).first, const Offset(0, -600));
         await t.pump(const Duration(milliseconds: 500));
       }));
-  testWidgets('Téléphone direct', (t) => _shot(t, phone, '3_direct', null, before: () async {
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'Téléphone direct', (t) => _shot(t, phone, '3_direct', null, before: () async {
         await t.tap(find.text('Direct').last);
         await t.pump(const Duration(milliseconds: 500));
       }));
-  testWidgets('Téléphone films', (t) => _shot(t, phone, '4_films', null, before: () async {
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'Téléphone films', (t) => _shot(t, phone, '4_films', null, before: () async {
         await t.tap(find.text('Films').last);
         await t.pump(const Duration(milliseconds: 500));
       }));
-  testWidgets('Téléphone série', (t) => _shot(t, phone, '5_serie',
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'Téléphone série', (t) => _shot(t, phone, '5_serie',
       SeriesDetailScreen(series: AppState.I.series.firstWhere((x) => x.id == 5002))));
-  testWidgets('Téléphone film', (t) => _shot(t, phone, '6_film',
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'Téléphone film', (t) => _shot(t, phone, '6_film',
       MovieDetailScreen(movie: AppState.I.movies.firstWhere((m) => m.id == 1007))));
-  testWidgets('Téléphone réglages', (t) => _shot(t, phone, '7_reglages', const SettingsScreen()));
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'Téléphone réglages', (t) => _shot(t, phone, '7_reglages', const SettingsScreen()));
 }
