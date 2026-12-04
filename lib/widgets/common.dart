@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core/theme.dart';
+import 'panels.dart';
 
 bool _isOkKey(LogicalKeyboardKey k) =>
     k == LogicalKeyboardKey.select ||
@@ -171,10 +172,7 @@ class _FocusableState extends State<Focusable> {
                     width: 2,
                   ),
                   boxShadow: focusVisible
-                      ? [
-                          const BoxShadow(color: Color(0x99000000), blurRadius: 24, offset: Offset(0, 10)),
-                          BoxShadow(color: C.accent.withValues(alpha: 0.35), blurRadius: 28, spreadRadius: -2),
-                        ]
+                      ? const [BoxShadow(color: Color(0x8C000000), blurRadius: 14, offset: Offset(0, 6))]
                       : const [],
                 ),
                 child: ClipRRect(borderRadius: BorderRadius.circular(widget.radius), child: widget.child),
@@ -199,9 +197,15 @@ class NetImage extends StatelessWidget {
   final String label;
   final int? cacheWidth;
   final Alignment alignment;
+  final double opacity;
 
   const NetImage(this.url,
-      {super.key, this.fit = BoxFit.cover, this.label = '', this.cacheWidth, this.alignment = Alignment.center});
+      {super.key,
+      this.fit = BoxFit.cover,
+      this.label = '',
+      this.cacheWidth,
+      this.alignment = Alignment.center,
+      this.opacity = 1});
 
   static const _placeholderColors = [
     [Color(0xFF2A1F4D), Color(0xFF15151F)],
@@ -230,20 +234,26 @@ class NetImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Opacité par modulation de couleur : bien moins coûteux qu'un widget Opacity
+    final tint = opacity < 1 ? Color.fromRGBO(255, 255, 255, opacity) : null;
     final r = resolver;
     if (r != null && url.isNotEmpty) {
       return Image(
         image: r(url),
         fit: fit,
         alignment: alignment,
+        color: tint,
+        colorBlendMode: tint == null ? null : BlendMode.modulate,
         errorBuilder: (_, __, ___) => _placeholder(),
       );
     }
-    if (url.isEmpty || offline) return _placeholder();
+    if (url.isEmpty || offline) return opacity < 1 ? const SizedBox.shrink() : _placeholder();
     return CachedNetworkImage(
       imageUrl: url,
       fit: fit,
       alignment: alignment,
+      color: tint,
+      colorBlendMode: tint == null ? null : BlendMode.modulate,
       memCacheWidth: cacheWidth,
       fadeInDuration: const Duration(milliseconds: 250),
       placeholder: (_, __) => _placeholder(),
@@ -262,10 +272,7 @@ class AmbientBackground extends StatelessWidget {
   Widget build(BuildContext context) {
     if (image.isEmpty) return const SizedBox.shrink();
     return IgnorePointer(
-      child: Opacity(
-        opacity: opacity,
-        child: NetImage(image, cacheWidth: 48, fit: BoxFit.cover),
-      ),
+      child: RepaintBoundary(child: NetImage(image, cacheWidth: 48, fit: BoxFit.cover, opacity: opacity)),
     );
   }
 }
@@ -770,82 +777,8 @@ Future<String?> pickFromList(
   required List<MapEntry<String, String>> items,
   required String selected,
   Map<String, int> counts = const {},
-}) {
-  return showModalBottomSheet<String>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: C.surface,
-    showDragHandle: true,
-    builder: (ctx) => _PickSheet(title: title, items: items, selected: selected, counts: counts),
-  );
-}
-
-class _PickSheet extends StatefulWidget {
-  final String title;
-  final List<MapEntry<String, String>> items;
-  final String selected;
-  final Map<String, int> counts;
-  const _PickSheet({required this.title, required this.items, required this.selected, required this.counts});
-
-  @override
-  State<_PickSheet> createState() => _PickSheetState();
-}
-
-class _PickSheetState extends State<_PickSheet> {
-  String q = '';
-
-  @override
-  Widget build(BuildContext context) {
-    final ql = q.toLowerCase();
-    final list = q.isEmpty ? widget.items : widget.items.where((e) => e.value.toLowerCase().contains(ql)).toList();
-    final h = MediaQuery.sizeOf(context).height;
-    return SizedBox(
-      height: h * 0.75,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-            child: Text(widget.title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-          ),
-          if (widget.items.length > 8)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: TextField(
-                onChanged: (v) => setState(() => q = v),
-                textInputAction: TextInputAction.search,
-                decoration: const InputDecoration(
-                  hintText: 'Filtrer…',
-                  prefixIcon: Icon(Icons.search_rounded),
-                  isDense: true,
-                ),
-              ),
-            ),
-          Expanded(
-            child: ListView.builder(
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              itemCount: list.length,
-              itemBuilder: (_, i) {
-                final e = list[i];
-                final sel = e.key == widget.selected;
-                final n = widget.counts[e.key];
-                return ListTile(
-                  autofocus: sel,
-                  selected: sel,
-                  selectedColor: Colors.white,
-                  selectedTileColor: C.accent.withValues(alpha: 0.18),
-                  title: Text(e.value, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  trailing: n == null ? null : Text('$n', style: const TextStyle(color: C.muted)),
-                  onTap: () => Navigator.pop(context, e.key),
-                );
-              },
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
+}) =>
+    showPickPanel(context, title: title, items: items, selected: selected, counts: counts);
 
 /// Logo UTOPIA (image + texte en dégradé).
 class BrandLogo extends StatelessWidget {

@@ -217,9 +217,18 @@ Future<T?> withLoading<T>(BuildContext context, Future<T> future) async {
   showDialog(
     context: context,
     barrierDismissible: false,
-    builder: (_) => const PopScope(
+    barrierColor: Colors.black54,
+    builder: (_) => PopScope(
       canPop: false,
-      child: Center(child: CircularProgressIndicator(color: Colors.white)),
+      child: Center(
+        child: Container(
+          width: 84,
+          height: 84,
+          decoration: BoxDecoration(color: const Color(0xF2181822), borderRadius: BorderRadius.circular(20)),
+          alignment: Alignment.center,
+          child: const SizedBox(width: 30, height: 30, child: CircularProgressIndicator(strokeWidth: 3, color: C.accent2)),
+        ),
+      ),
     ),
   );
   try {
@@ -238,5 +247,14 @@ Future<T?> withLoading<T>(BuildContext context, Future<T> future) async {
 void showToast(BuildContext context, String text) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(text), duration: const Duration(seconds: 2), backgroundColor: C.surface2));
+    ..showSnackBar(SnackBar(
+      content: Row(
+        children: [
+          const Icon(Icons.check_circle_rounded, color: C.accent2, size: 20),
+          const SizedBox(width: 12),
+          Expanded(child: Text(text)),
+        ],
+      ),
+      duration: const Duration(milliseconds: 2200),
+    ));
 }

@@ -14,6 +14,7 @@ import '../core/native.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
+import '../widgets/panels.dart';
 import 'tracks.dart';
 
 class PlayerScreen extends StatefulWidget {
@@ -442,33 +443,18 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   Future<void> _openFit() async {
     _hideTimer?.cancel();
-    await showModalBottomSheet(
-      context: context,
-      backgroundColor: C.surface,
-      constraints: const BoxConstraints(maxWidth: 560),
-      builder: (ctx) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          children: [
-            const _SheetTitle("Format de l'image"),
-            for (var i = 0; i < _fitModes.length; i++)
-              ListTile(
-                autofocus: i == fitIndex,
-                leading: Icon(_fitModes[i].icon, color: i == fitIndex ? C.accent : Colors.white),
-                title: Text(_fitModes[i].name,
-                    style: TextStyle(fontWeight: i == fitIndex ? FontWeight.w700 : FontWeight.w400)),
-                subtitle: Text(_fitModes[i].hint, style: const TextStyle(color: C.muted, fontSize: 12)),
-                trailing: i == fitIndex ? const Icon(Icons.check_rounded, color: C.accent) : null,
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _setFit(i);
-                },
-              ),
-          ],
-        ),
-      ),
-    );
+    await showPanel(context, title: "Format de l'image", sections: [
+      PanelSection('', [
+        for (var i = 0; i < _fitModes.length; i++)
+          PanelOption(
+            label: _fitModes[i].name,
+            sublabel: _fitModes[i].hint,
+            icon: _fitModes[i].icon,
+            selected: i == fitIndex,
+            onTap: () => _setFit(i),
+          ),
+      ]),
+    ]);
     if (mounted) _showControls();
   }
 
@@ -598,92 +584,106 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final cur = player.state.track;
     final audios = realAudio(t);
     final subs = realSubs(t);
-    await showModalBottomSheet(
-      context: context,
-      backgroundColor: C.surface,
-      isScrollControlled: true,
-      constraints: const BoxConstraints(maxWidth: 720),
-      builder: (ctx) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.8),
-          child: ListView(
-            shrinkWrap: true,
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            children: [
-              const _SheetTitle('Audio'),
-              if (audios.isEmpty) const ListTile(title: Text('Piste unique', style: TextStyle(color: C.muted))),
-              for (var i = 0; i < audios.length; i++)
-                ListTile(
-                  autofocus: audios[i].id == cur.audio.id,
-                  leading: Icon(audios[i].id == cur.audio.id ? Icons.check_circle : Icons.circle_outlined,
-                      color: audios[i].id == cur.audio.id ? C.accent : C.muted),
-                  title: Text(audioLabel(audios[i], i)),
-                  onTap: () {
-                    player.setAudioTrack(audios[i]);
-                    AppState.I.setAudioPref(audios[i].language ?? '', audios[i].title ?? '');
-                    Navigator.pop(ctx);
-                  },
-                ),
-              const _SheetTitle('Sous-titres'),
-              ListTile(
-                autofocus: audios.isEmpty && (cur.subtitle.id == 'no' || cur.subtitle.id == 'auto'),
-                leading: Icon(cur.subtitle.id == 'no' ? Icons.check_circle : Icons.circle_outlined,
-                    color: cur.subtitle.id == 'no' ? C.accent : C.muted),
-                title: const Text('Désactivés'),
-                onTap: () {
-                  player.setSubtitleTrack(SubtitleTrack.no());
-                  AppState.I.setSubtitlePref('');
-                  Navigator.pop(ctx);
-                },
-              ),
-              for (var i = 0; i < subs.length; i++)
-                ListTile(
-                  leading: Icon(subs[i].id == cur.subtitle.id ? Icons.check_circle : Icons.circle_outlined,
-                      color: subs[i].id == cur.subtitle.id ? C.accent : C.muted),
-                  title: Text(subtitleLabel(subs[i], i)),
-                  onTap: () {
-                    player.setSubtitleTrack(subs[i]);
-                    AppState.I.setSubtitlePref(subs[i].language ?? '');
-                    Navigator.pop(ctx);
-                  },
-                ),
-            ],
+    await showPanel(
+      context,
+      title: 'Audio et sous-titres',
+      subtitle: item.subtitle.isNotEmpty ? '${item.title} · ${item.subtitle}' : item.title,
+      columns: true,
+      sections: [
+        PanelSection('Audio', [
+          if (audios.isEmpty) PanelOption(label: 'Piste unique', selected: true, onTap: () {}),
+          for (var i = 0; i < audios.length; i++)
+            PanelOption(
+              label: audioLabel(audios[i], i),
+              sublabel: _trackDetailsOf(audios[i]),
+              selected: audios[i].id == cur.audio.id,
+              onTap: () {
+                player.setAudioTrack(audios[i]);
+                AppState.I.setAudioPref(audios[i].language ?? '', audios[i].title ?? '');
+              },
+            ),
+        ]),
+        PanelSection('Sous-titres', [
+          PanelOption(
+            label: 'Désactivés',
+            selected: cur.subtitle.id == 'no' || cur.subtitle.id == 'auto' && subs.every((x) => x.id != cur.subtitle.id),
+            onTap: () {
+              player.setSubtitleTrack(SubtitleTrack.no());
+              AppState.I.setSubtitlePref('');
+            },
           ),
-        ),
-      ),
+          for (var i = 0; i < subs.length; i++)
+            PanelOption(
+              label: subtitleLabel(subs[i], i),
+              selected: subs[i].id == cur.subtitle.id,
+              onTap: () {
+                player.setSubtitleTrack(subs[i]);
+                AppState.I.setSubtitlePref(subs[i].language ?? '');
+              },
+            ),
+        ]),
+      ],
     );
     if (mounted) _showControls();
+  }
+
+  /// Codec / canaux si le lecteur les fournit (selon la version de media_kit).
+  String _trackDetailsOf(Object t) {
+    String? codec, ch;
+    try {
+      codec = (t as dynamic).codec?.toString();
+    } catch (_) {}
+    try {
+      ch = (t as dynamic).channels?.toString();
+    } catch (_) {}
+    if (ch == null) {
+      try {
+        ch = (t as dynamic).channelscount?.toString();
+      } catch (_) {}
+    }
+    return _trackDetails(codec, ch);
+  }
+
+  String _trackDetails(String? codec, String? channels) {
+    final parts = <String>[];
+    final c = (codec ?? '').toLowerCase();
+    if (c.contains('eac3')) {
+      parts.add('Dolby Digital Plus');
+    } else if (c.contains('ac3')) {
+      parts.add('Dolby Digital');
+    } else if (c.contains('dts')) {
+      parts.add('DTS');
+    } else if (c.contains('aac')) {
+      parts.add('AAC');
+    } else if (c.isNotEmpty) {
+      parts.add(c.toUpperCase());
+    }
+    final ch = (channels ?? '').toLowerCase();
+    if (ch.contains('5.1') || ch.contains('6')) {
+      parts.add('5.1');
+    } else if (ch.contains('7.1') || ch.contains('8')) {
+      parts.add('7.1');
+    } else if (ch.contains('stereo') || ch == '2') {
+      parts.add('Stéréo');
+    }
+    return parts.join(' · ');
   }
 
   Future<void> _openSpeed() async {
     _hideTimer?.cancel();
     const speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
     final cur = player.state.rate;
-    await showModalBottomSheet(
-      context: context,
-      backgroundColor: C.surface,
-      constraints: const BoxConstraints(maxWidth: 520),
-      builder: (ctx) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          children: [
-            const _SheetTitle('Vitesse de lecture'),
-            for (final s in speeds)
-              ListTile(
-                autofocus: (s - cur).abs() < 0.01,
-                leading: Icon((s - cur).abs() < 0.01 ? Icons.check_circle : Icons.circle_outlined,
-                    color: (s - cur).abs() < 0.01 ? C.accent : C.muted),
-                title: Text(s == 1.0 ? 'Normale' : '${s}x'),
-                onTap: () {
-                  player.setRate(s);
-                  Navigator.pop(ctx);
-                },
-              ),
-          ],
-        ),
-      ),
-    );
+    await showPanel(context, title: 'Vitesse de lecture', sections: [
+      PanelSection('', [
+        for (final sp in speeds)
+          PanelOption(
+            label: sp == 1.0 ? 'Normale (1x)' : '${sp}x',
+            icon: sp < 1 ? Icons.slow_motion_video_rounded : (sp > 1 ? Icons.fast_forward_rounded : Icons.play_arrow_rounded),
+            selected: (sp - cur).abs() < 0.01,
+            onTap: () => player.setRate(sp),
+          ),
+      ]),
+    ]);
     if (mounted) _showControls();
   }
 

@@ -91,7 +91,7 @@ void main() {
           await tester.tap(find.byType(CategoryButton).first);
           await settle(tester);
           // Le filtre de la liste des catégories
-          await tester.enterText(find.descendant(of: find.byType(BottomSheet), matching: find.byType(TextField)), 'gorie 5');
+          await tester.enterText(find.byType(TextField).last, 'gorie 5');
           await settle(tester, 2);
           await tester.tap(find.text('Films catégorie 5').last);
           await settle(tester);

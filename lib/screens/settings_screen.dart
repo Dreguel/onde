@@ -10,6 +10,7 @@ import '../core/native.dart';
 import '../core/updater.dart';
 import 'profiles_screen.dart';
 import '../widgets/common.dart';
+import '../widgets/panels.dart';
 
 class SettingsScreen extends StatelessWidget {
   final bool showHeader;
@@ -24,26 +25,12 @@ class SettingsScreen extends StatelessWidget {
     List<MapEntry<T, String>> options,
     T current,
     ValueChanged<T> onPick,
-  ) async {
-    await showDialog(
-      context: context,
-      builder: (ctx) => SimpleDialog(
-        title: Text(title),
-        children: [
-          for (final o in options)
-            ListTile(
-              autofocus: o.key == current,
-              leading: Icon(o.key == current ? Icons.check_circle : Icons.circle_outlined,
-                  color: o.key == current ? C.accent : C.muted),
-              title: Text(o.value),
-              onTap: () {
-                onPick(o.key);
-                Navigator.pop(ctx);
-              },
-            ),
-        ],
-      ),
-    );
+  ) {
+    return showPanel(context, title: title, sections: [
+      PanelSection('', [
+        for (final o in options) PanelOption(label: o.value, selected: o.key == current, onTap: () => onPick(o.key)),
+      ]),
+    ]);
   }
 
   @override
@@ -101,6 +88,11 @@ class SettingsScreen extends StatelessWidget {
                 ListTile(
                   leading: const Icon(Icons.refresh_rounded),
                   title: const Text('Recharger les chaînes, films et séries'),
+                  subtitle: Text(
+                    '${s.lastRefresh == null ? 'Mis à jour à chaque ouverture' : 'Dernière mise à jour à ${s.lastRefresh!.hour.toString().padLeft(2, '0')}:${s.lastRefresh!.minute.toString().padLeft(2, '0')}'}'
+                    ' · automatique chaque nuit à 1 h',
+                    style: const TextStyle(color: C.muted, fontSize: 12.5),
+                  ),
                   onTap: () {
                     s.status = null;
                     s.loadCatalog();
