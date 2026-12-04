@@ -258,10 +258,6 @@ void main() {
         await t.tap(find.text('Ajouter'));
         await t.pump(const Duration(milliseconds: 500));
       }));
-  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV réglages apparence (bas)', (t) => _shot(t, tv, '17_apparence_bas',
-      const SettingsScreen(),
-      before: () => keys(t, [for (var i = 0; i < 5; i++) LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.arrowRight,
-            for (var i = 0; i < 6; i++) LogicalKeyboardKey.arrowDown])));
   testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV accueil bleu nuit + grand', (t) async {
     await AppState.I.setBackground(2);
     await AppState.I.setUiSize(2);

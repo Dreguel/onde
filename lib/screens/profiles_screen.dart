@@ -325,7 +325,7 @@ class _ProfileDialogState extends State<_ProfileDialog> {
     return AlertDialog(
       title: Text(p == null ? 'Nouveau profil' : 'Modifier le profil'),
       content: SizedBox(
-        width: 420,
+        width: isWide(context) ? 640 : 420,
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
