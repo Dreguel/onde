@@ -113,6 +113,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   // Zapping : la chaîne visée s'affiche dans un bandeau, elle se lance quand on s'arrête
   int? _zapIndex;
   Timer? _zapTimer;
+  Duration? _castFrom;
 
   final rootFocus = FocusNode(debugLabel: 'player-root');
   final playFocus = FocusNode(debugLabel: 'player-play');
@@ -419,7 +420,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   /// Reconnexion automatique : on relance, puis on alterne les formats (TS / HLS).
   Future<void> _recover(String reason) async {
-    if (!mounted || _retrying || fatalError != null) return;
+    if (!mounted || _retrying || fatalError != null || casting) return;
     final gen = _gen;
     _retrying = true;
     retries++;
@@ -1050,7 +1051,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
       return;
     }
     final startAt = isLive ? 0.0 : player.state.position.inMilliseconds / 1000;
-    await player.pause();
+    _castFrom = player.state.position;
+    // On ferme le flux du téléphone (pas juste pause) : beaucoup d'abonnements n'autorisent
+    // qu'un écran à la fois, sinon le serveur refuse la TV
+    casting = true; // avant l'arrêt : aucune « reconnexion » automatique ne doit se lancer
+    _gen++;
+    await player.stop();
     setState(() {
       casting = true;
       controlsVisible = false;
@@ -1070,9 +1076,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final pos = await CastController.I.stop();
     if (!mounted) return;
     setState(() => casting = false);
-    if (!isLive && pos > 1) await player.seek(Duration(milliseconds: (pos * 1000).round()));
+    // On rouvre le flux là où la TV s'est arrêtée
+    if (!isLive) {
+      _pendingSeek = pos > 1 ? Duration(milliseconds: (pos * 1000).round()) : _castFrom;
+    }
     _lastProgressAt = DateTime.now();
-    await player.play();
+    _openedAt = DateTime.now();
+    await player.open(_media(), play: true);
     _showControls();
   }
 

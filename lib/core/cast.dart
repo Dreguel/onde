@@ -7,6 +7,7 @@ import 'package:cast/cast.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import 'app_state.dart';
 import 'errors.dart';
 import 'native.dart';
 
@@ -446,7 +447,12 @@ class CastController extends ChangeNotifier {
             },
             body: utf8.encode(body))
         .timeout(const Duration(seconds: 8));
-    if (res.statusCode >= 300) throw 'la TV a refusé ($action, ${res.statusCode})';
+    if (res.statusCode >= 300) {
+      final b = utf8.decode(res.bodyBytes, allowMalformed: true);
+      final code = CastDiscovery.tag(b, 'errorCode') ?? '${res.statusCode}';
+      final desc = CastDiscovery.tag(b, 'errorDescription') ?? '';
+      throw 'la TV a refusé $action (erreur $code${desc.isEmpty ? '' : ' : $desc'})';
+    }
     return utf8.decode(res.bodyBytes, allowMalformed: true);
   }
 
@@ -468,17 +474,63 @@ class CastController extends ChangeNotifier {
     return p[0] * 3600 + p[1] * 60 + p[2];
   }
 
+  /// Les serveurs IPTV redirigent souvent vers un autre serveur : beaucoup de TV (Samsung)
+  /// ne suivent pas la redirection, on leur donne directement l'adresse finale.
+  static Future<String> _finalUrl(String url) async {
+    var current = url;
+    final client = http.Client();
+    try {
+      for (var i = 0; i < 4; i++) {
+        final req = http.Request('GET', Uri.parse(current))
+          ..followRedirects = false
+          ..headers['User-Agent'] = AppState.I.userAgent;
+        final res = await client.send(req).timeout(const Duration(seconds: 6));
+        final loc = res.headers['location'];
+        // On ferme tout de suite : on ne veut pas occuper la connexion de l'abonnement
+        unawaited(res.stream.listen(null).cancel());
+        if (res.statusCode >= 300 && res.statusCode < 400 && loc != null && loc.isNotEmpty) {
+          current = Uri.parse(current).resolve(loc).toString();
+          continue;
+        }
+        break;
+      }
+    } catch (_) {
+    } finally {
+      client.close();
+    }
+    return current;
+  }
+
   Future<void> _startDlna(String url, String title, bool live, double startAt) async {
     try {
+      // Laisse le temps au serveur de libérer la connexion du téléphone (abonnements « 1 écran »)
+      await Future.delayed(const Duration(milliseconds: 800));
+      final target = await _finalUrl(url);
       final mime = contentTypeFor(url);
-      final meta = '<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" '
-          'xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/">'
+      final flags = live
+          ? 'DLNA.ORG_OP=00;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000'
+          : 'DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000';
+      String meta(String m) => '<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" '
+          'xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/" '
+          'xmlns:sec="http://www.sec.co.kr/">'
           '<item id="0" parentID="-1" restricted="1"><dc:title>${_xml(title)}</dc:title>'
           '<upnp:class>object.item.videoItem</upnp:class>'
-          '<res protocolInfo="http-get:*:$mime:*">${_xml(url)}</res></item></DIDL-Lite>';
+          '<res protocolInfo="http-get:*:$m:$flags">${_xml(target)}</res></item></DIDL-Lite>';
       await _soapQuiet('Stop', '');
-      await _soap('SetAVTransportURI',
-          '<CurrentURI>${_xml(url)}</CurrentURI><CurrentURIMetaData>${_xml(meta)}</CurrentURIMetaData>');
+      // Plusieurs essais : chaque marque de TV a ses exigences
+      Object? lastError;
+      var ok = false;
+      for (final m in [meta(mime), meta(mime == 'video/mp2t' ? 'video/mpeg' : mime), '']) {
+        try {
+          await _soap('SetAVTransportURI',
+              '<CurrentURI>${_xml(target)}</CurrentURI><CurrentURIMetaData>${_xml(m)}</CurrentURIMetaData>');
+          ok = true;
+          break;
+        } catch (e) {
+          lastError = e;
+        }
+      }
+      if (!ok) throw lastError ?? 'la TV a refusé le flux';
       await _soap('Play', '<Speed>1</Speed>');
       status = CastStatus.playing;
       playerState = 'PLAYING';
