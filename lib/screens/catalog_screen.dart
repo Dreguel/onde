@@ -126,6 +126,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                 itemCount: items.length,
                 itemBuilder: (_, i) => PosterCard(
                   width: pw,
+                  autofocus: wide && i == 0,
                   title: items[i].title,
                   image: items[i].image,
                   badge: items[i].rating > 0 ? '★ ${items[i].rating.toStringAsFixed(1)}' : '',

@@ -5,6 +5,8 @@ import 'dart:async';
 
 import '../core/app_state.dart';
 import '../core/epg_cache.dart';
+import '../core/launcher.dart';
+import '../core/native.dart';
 import '../core/theme.dart';
 import '../core/updater.dart';
 import '../widgets/common.dart';
@@ -43,6 +45,8 @@ class _ShellState extends State<Shell> {
   int tab = 0;
   Timer? _daily;
   bool _scrolled = false; // la barre du haut devient opaque quand on fait défiler l'accueil
+  final _content = FocusNode(debugLabel: 'contenu', canRequestFocus: false, skipTraversal: true);
+  DateTime? _exitArmed; // 1er appui sur Retour : « appuie encore pour quitter »
 
   @override
   void initState() {
@@ -76,7 +80,31 @@ class _ShellState extends State<Shell> {
   @override
   void dispose() {
     _daily?.cancel();
+    _content.dispose();
     super.dispose();
+  }
+
+  /// Retour sur l'écran principal.
+  /// TV : 1er appui = menu de gauche (+ message), 2e appui = on quitte.
+  /// Téléphone : retour à l'accueil, puis 2 appuis rapides = on quitte.
+  void _onBack() {
+    final now = DateTime.now();
+    final armed = _exitArmed != null && now.difference(_exitArmed!) < const Duration(milliseconds: 2500);
+    if (armed) {
+      Native.exitApp();
+      return;
+    }
+    if (isWide(context)) {
+      if (!_SideNav.isOpen.value) _SideNav.focusMenu();
+    } else if (tab != 0) {
+      setState(() {
+        tab = 0;
+        _scrolled = false;
+      });
+      return;
+    }
+    _exitArmed = now;
+    showToast(context, 'Appuie encore sur Retour pour quitter UTOPIA', icon: Icons.logout_rounded);
   }
 
   Widget _page() {
@@ -117,9 +145,9 @@ class _ShellState extends State<Shell> {
     // Le téléphone n'a que 4 onglets : Recherche et Réglages passent en haut
     if (!wide && tab > 3) tab = 0;
     return PopScope(
-      canPop: tab == 0,
+      canPop: false,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) setState(() => tab = 0);
+        if (!didPop) _onBack();
       },
       child: ListenableBuilder(
         listenable: AppState.I,
@@ -131,7 +159,10 @@ class _ShellState extends State<Shell> {
             return Scaffold(
               body: Stack(
                 children: [
-                  Padding(padding: const EdgeInsets.only(left: _SideNav.collapsed), child: body),
+                  Padding(
+                    padding: const EdgeInsets.only(left: _SideNav.collapsed),
+                    child: Focus(focusNode: _content, child: body),
+                  ),
                   // Menu ouvert : voile dégradé sur le contenu (comme Netflix)
                   Positioned.fill(
                     child: IgnorePointer(
@@ -156,7 +187,14 @@ class _ShellState extends State<Shell> {
                     left: 0,
                     top: 0,
                     bottom: 0,
-                    child: _SideNav(selected: tab, onSelect: (i) => setState(() => tab = i)),
+                    child: _SideNav(
+                      selected: tab,
+                      content: _content,
+                      onSelect: (i) => setState(() {
+                        tab = i;
+                        _exitArmed = null;
+                      }),
+                    ),
                   ),
                 ],
               ),
@@ -249,7 +287,13 @@ class _SideNav extends StatefulWidget {
 
   final int selected;
   final ValueChanged<int> onSelect;
-  const _SideNav({required this.selected, required this.onSelect});
+  final FocusNode content;
+  const _SideNav({required this.selected, required this.onSelect, required this.content});
+
+  static VoidCallback? _focusMenu;
+
+  /// Place le focus sur l'onglet actif du menu (touche Retour).
+  static void focusMenu() => _focusMenu?.call();
 
   /// Menu ouvert ou non (pour le voile posé sur le contenu)
   static final isOpen = ValueNotifier<bool>(false);
@@ -269,10 +313,12 @@ class _SideNavState extends State<_SideNav> {
   void initState() {
     super.initState();
     FocusManager.instance.addListener(_track);
+    _SideNav._focusMenu = () => _itemNodes[widget.selected.clamp(0, _itemNodes.length - 1)].requestFocus();
   }
 
   @override
   void dispose() {
+    _SideNav._focusMenu = null;
     FocusManager.instance.removeListener(_track);
     _navNode.dispose();
     _profileNode.dispose();
@@ -303,21 +349,51 @@ class _SideNavState extends State<_SideNav> {
     _SideNav.isOpen.value = f;
   }
 
+  /// Flèches gérées à la main dans le menu : sinon la TV pouvait « sauter » dans
+  /// le contenu caché derrière le menu ouvert (impossible d'aller de Séries à Films).
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
-    if (e is KeyDownEvent && e.logicalKey == LogicalKeyboardKey.arrowRight) {
-      _leave();
+    if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
+    final k = e.logicalKey;
+    if (k == LogicalKeyboardKey.arrowRight) {
+      if (e is KeyDownEvent) _leave();
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.arrowLeft) return KeyEventResult.handled;
+    if (k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.arrowDown) {
+      final order = [_profileNode, ..._itemNodes];
+      final cur = order.indexWhere((n) => n.hasPrimaryFocus);
+      if (cur < 0) return KeyEventResult.ignored;
+      final next = (cur + (k == LogicalKeyboardKey.arrowDown ? 1 : -1)).clamp(0, order.length - 1);
+      order[next].requestFocus();
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
   }
 
+  bool _inContent(FocusNode? n) => n != null && n.context != null && n.canRequestFocus && widget.content.descendants.contains(n);
+
   /// Sort du menu : retour à l'élément du contenu qu'on avait quitté.
   void _leave() {
     final back = _lastOutside;
-    if (back != null && back.context != null && back.canRequestFocus) {
-      back.requestFocus();
+    if (_inContent(back)) {
+      back!.requestFocus();
     } else {
-      _itemNodes[widget.selected].focusInDirection(TraversalDirection.right);
+      _focusContent();
+    }
+  }
+
+  /// Premier élément de la page : celui marqué par défaut, sinon le premier trouvé.
+  void _focusContent() {
+    final pref = Focusable.preferred;
+    if (_inContent(pref)) {
+      pref!.requestFocus();
+      return;
+    }
+    for (final n in widget.content.traversalDescendants) {
+      if (n.canRequestFocus && n.context != null) {
+        n.requestFocus();
+        return;
+      }
     }
   }
 
@@ -333,7 +409,7 @@ class _SideNavState extends State<_SideNav> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       Future.delayed(const Duration(milliseconds: 80), () {
         if (!mounted || !_navNode.hasFocus) return;
-        _itemNodes[i].focusInDirection(TraversalDirection.right);
+        _focusContent();
       });
     });
   }

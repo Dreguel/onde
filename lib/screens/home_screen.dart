@@ -88,7 +88,12 @@ class _HomeScreenState extends State<HomeScreen> {
         final favSeries = s.series.where((x) => s.isFav('series:${x.id}')).toList();
         final favChannels = s.channels.where((c) => s.isFav('live:${c.id}')).toList();
         final recentCh = s.recentChannels.map((id) => s.channelById[id]).whereType<LiveChannel>().toList();
-        final channelRow = favChannels.isNotEmpty ? favChannels : recentCh;
+        // Images paysage des films en cours (bannières nettes), chargées en fond
+        final missingArt = [
+          for (final e in cont)
+            if (e.value['type'] == 'movie' && asStr(e.value['backdrop']).isEmpty) asInt(e.value['id'])
+        ];
+        if (missingArt.isNotEmpty) Future.microtask(() => s.prefetchArt(missingArt));
 
         // La fiche du haut ne se met à jour que si on s'arrête ~0,2 s sur un titre (navigation rapide fluide)
         ValueChanged<bool>? spotOn(_Spot Function() make) => wide
@@ -136,7 +141,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 final e = cont[i];
                 final pos = asInt(e.value['pos']);
                 final dur = math.max(1, asInt(e.value['dur']));
+                final art = continueArt(e.value);
                 return WideCard(
+                  portrait: art.$2,
                   width: wideW,
                   scrollAlignment: align,
                   autofocus: wide && i == 0,
@@ -145,30 +152,33 @@ class _HomeScreenState extends State<HomeScreen> {
                   subtitle: asStr(e.value['sub']).isNotEmpty
                       ? asStr(e.value['sub'])
                       : 'Reste ${fmtDuration(Duration(seconds: math.max(0, dur - pos)))}',
-                  image: asStr(e.value['image']),
+                  image: art.$1,
                   progress: pos / dur,
                   onTap: () => Launcher.resume(context, e.key, e.value),
                   onLongPress: () => Menus.continueEntry(context, e.key, e.value),
                 );
               },
             ),
-            if (channelRow.isNotEmpty)
-              Rail(
-                title: favChannels.isNotEmpty ? 'Mes chaînes' : 'Chaînes récentes',
-                count: channelRow.length,
-                itemWidth: 160,
-                height: 160 * 9 / 16 + 22,
-                builder: (_, i) => WideCard(
-                  width: 160,
-                  scrollAlignment: align,
-                  onFocus: spotOn(() => _Spot.channel(channelRow[i])),
-                  title: channelRow[i].name,
-                  image: channelRow[i].logo,
-                  fit: BoxFit.contain,
-                  onTap: () => Launcher.playChannels(context, channelRow, i),
-                  onLongPress: () => Menus.channel(context, channelRow, i),
+            for (final (title, row) in [('Mes chaînes', favChannels), ('Chaînes récentes', recentCh)])
+              if (row.isNotEmpty)
+                Rail(
+                  title: title,
+                  actionLabel: row == recentCh ? 'Gérer' : null,
+                  onAction: row == recentCh ? () => _manageRecents(context) : null,
+                  count: row.length,
+                  itemWidth: 160,
+                  height: 160 * 9 / 16 + 22,
+                  builder: (_, i) => WideCard(
+                    width: 160,
+                    scrollAlignment: align,
+                    onFocus: spotOn(() => _Spot.channel(row[i])),
+                    title: row[i].name,
+                    image: row[i].logo,
+                    fit: BoxFit.contain,
+                    onTap: () => Launcher.playChannels(context, row, i),
+                    onLongPress: () => Menus.channel(context, row, i),
+                  ),
                 ),
-              ),
             Rail(
               title: 'Ma liste',
               count: favMovies.length + favSeries.length,
@@ -293,11 +303,12 @@ class _Spot {
   factory _Spot.resume(Map<String, dynamic> m) {
     final pos = asInt(m['pos']);
     final dur = math.max(1, asInt(m['dur']));
+    final art = continueArt(m);
     return _Spot(
       kicker: 'REPRENDRE',
       title: asStr(m['title']),
-      image: asStr(m['image']),
-      landscape: true,
+      image: art.$1,
+      landscape: !art.$2,
       meta: [if (asStr(m['sub']).isNotEmpty) asStr(m['sub']), 'Reste ${fmtDuration(Duration(seconds: math.max(0, dur - pos)))}']
           .join('   ·   '),
       progress: pos / dur,
@@ -305,6 +316,18 @@ class _Spot {
   }
 
   factory _Spot.channel(LiveChannel c) => _Spot(kicker: 'EN DIRECT', title: c.name, image: c.logo, meta: 'Chaîne ${c.num > 0 ? c.num : ''}');
+}
+
+/// Image d'un titre en cours : image paysage si on en a une, sinon l'affiche (portrait = vrai).
+(String, bool) continueArt(Map<String, dynamic> m) {
+  final img = asStr(m['image']);
+  if (m['type'] == 'movie') {
+    final bd = asStr(m['backdrop']).isNotEmpty ? asStr(m['backdrop']) : (AppState.I.movieArt[asInt(m['id'])] ?? '');
+    return bd.isNotEmpty ? (bd, false) : (img, true);
+  }
+  final x = Launcher.findSeries(asInt(m['seriesId']));
+  if (x != null) return x.backdrop.isNotEmpty ? (x.backdrop, false) : (x.poster.isNotEmpty ? x.poster : img, true);
+  return (img, img.isNotEmpty && img == asStr(m['poster']));
 }
 
 class _SpotBackground extends StatelessWidget {
@@ -333,7 +356,7 @@ class _SpotBackground extends StatelessWidget {
                         top: 0,
                         width: size.width * 0.66,
                         height: size.height * 0.62,
-                        child: NetImage(sp.image, label: sp.title, cacheWidth: 960, alignment: Alignment.topCenter),
+                        child: NetImage(sp.image, label: sp.title, cacheWidth: 1280, alignment: Alignment.topCenter),
                       )
                     else if (sp.image.isNotEmpty && sp.kicker != 'EN DIRECT')
                       Positioned(
@@ -473,6 +496,79 @@ class _SpotInfo extends StatelessWidget {
       },
     );
   }
+}
+
+/// Chaînes récentes : retirer une chaîne ou tout effacer.
+Future<void> _manageRecents(BuildContext context) {
+  return showModalBottomSheet(
+    context: context,
+    backgroundColor: C.surface,
+    isScrollControlled: true,
+    showDragHandle: true,
+    constraints: const BoxConstraints(maxWidth: 640),
+    builder: (ctx) => SizedBox(
+      height: MediaQuery.sizeOf(ctx).height * 0.75,
+      child: ListenableBuilder(
+        listenable: AppState.I,
+        builder: (ctx, _) {
+          final s = AppState.I;
+          final list = s.recentChannels.map((id) => s.channelById[id]).whereType<LiveChannel>().toList();
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 12, 4),
+                child: Row(
+                  children: [
+                    const Expanded(
+                      child: Text('Chaînes récentes', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                    ),
+                    if (list.isNotEmpty)
+                      TextButton.icon(
+                        onPressed: s.clearRecentChannels,
+                        icon: const Icon(Icons.delete_sweep_outlined),
+                        label: const Text('Tout effacer'),
+                      ),
+                  ],
+                ),
+              ),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+                child: Text('Choisis une chaîne pour la retirer de la liste.',
+                    style: TextStyle(color: C.muted, fontSize: 13)),
+              ),
+              Expanded(
+                child: list.isEmpty
+                    ? const EmptyState(Icons.history_rounded, 'Aucune chaîne récente.')
+                    : ListView.builder(
+                        itemCount: list.length,
+                        itemBuilder: (_, i) {
+                          final c = list[i];
+                          return ListTile(
+                            autofocus: i == 0,
+                            leading: Container(
+                              width: 72,
+                              height: 42,
+                              padding: const EdgeInsets.all(5),
+                              decoration: BoxDecoration(
+                                color: C.surface2,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: NetImage(c.logo, label: c.name, fit: BoxFit.contain, cacheWidth: 160),
+                            ),
+                            title: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                            trailing: const Icon(Icons.close_rounded, color: C.muted),
+                            onTap: () => s.removeRecentChannel(c.id),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          );
+        },
+      ),
+    ),
+  );
 }
 
 /// Liste « Continuer à regarder » avec retrait (accessible avec n'importe quelle télécommande).

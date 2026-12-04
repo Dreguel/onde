@@ -46,11 +46,16 @@ class Focusable extends StatefulWidget {
     this.scrollAlignment = 0.5,
   });
 
+  /// Dernier élément marqué « focus par défaut » : là où le menu TV envoie le focus en arrivant sur une page.
+  static FocusNode? preferred;
+
   @override
   State<Focusable> createState() => _FocusableState();
 }
 
 class _FocusableState extends State<Focusable> {
+  final _own = FocusNode();
+  FocusNode get _node => widget.focusNode ?? _own;
   bool _focused = false;
   bool _pressed = false;
   bool _okDown = false;
@@ -59,8 +64,22 @@ class _FocusableState extends State<Focusable> {
   DateTime _lastTap = DateTime(2000);
 
   @override
+  void initState() {
+    super.initState();
+    if (widget.autofocus) Focusable.preferred = _node;
+  }
+
+  @override
+  void didUpdateWidget(Focusable old) {
+    super.didUpdateWidget(old);
+    if (widget.autofocus && !old.autofocus) Focusable.preferred = _node;
+  }
+
+  @override
   void dispose() {
     _holdTimer?.cancel();
+    if (Focusable.preferred == _own) Focusable.preferred = null;
+    _own.dispose();
     super.dispose();
   }
 
@@ -123,7 +142,7 @@ class _FocusableState extends State<Focusable> {
       skipTraversal: true,
       onKeyEvent: _onKey,
       child: FocusableActionDetector(
-        focusNode: widget.focusNode,
+        focusNode: _node,
         autofocus: widget.autofocus,
         actions: {
           ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) {
@@ -233,10 +252,24 @@ class NetImage extends StatelessWidget {
     );
   }
 
+  static final _tmdb = RegExp(r'(image\.tmdb\.org/t/p/)(w\d+|original)/');
+
+  /// Beaucoup de serveurs donnent des images TMDB en petite taille (w185, w300…) :
+  /// pour les grandes bannières, on demande la version HD de la même image.
+  static String hiRes(String url, int? cacheWidth) {
+    if (cacheWidth == null || cacheWidth < 300 || !url.contains('image.tmdb.org')) return url;
+    return url.replaceFirstMapped(_tmdb, (m) {
+      final cur = m[2] == 'original' ? 99999 : int.tryParse(m[2]!.substring(1)) ?? 0;
+      final want = cacheWidth >= 800 ? 1280 : 500;
+      return cur >= want ? m[0]! : '${m[1]}w$want/';
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     // Opacité par modulation de couleur : bien moins coûteux qu'un widget Opacity
     final tint = opacity < 1 ? Color.fromRGBO(255, 255, 255, opacity) : null;
+    final url = hiRes(this.url, cacheWidth);
     final r = resolver;
     if (r != null && url.isNotEmpty) {
       return Image(
@@ -429,6 +462,8 @@ class WideCard extends StatelessWidget {
   final bool showPlay;
   final bool autofocus;
   final double scrollAlignment;
+  /// Image en portrait (affiche) : fond coloré + affiche nette à droite, au lieu d'un recadrage flou.
+  final bool portrait;
 
   const WideCard({
     super.key,
@@ -444,6 +479,7 @@ class WideCard extends StatelessWidget {
     this.showPlay = true,
     this.autofocus = false,
     this.scrollAlignment = 0.5,
+    this.portrait = false,
   });
 
   @override
@@ -479,7 +515,16 @@ class WideCard extends StatelessWidget {
                     padding: const EdgeInsets.fromLTRB(22, 12, 22, 30),
                     child: NetImage(image, label: title, fit: BoxFit.contain, cacheWidth: 240),
                   )
-                else
+                else if (portrait && image.isNotEmpty) ...[
+                  NetImage(image, cacheWidth: 48, opacity: 0.55),
+                  const ColoredBox(color: Color(0x33000000)),
+                  Positioned(
+                    top: 0,
+                    bottom: 0,
+                    right: 0,
+                    child: AspectRatio(aspectRatio: 2 / 3, child: NetImage(image, label: title, cacheWidth: 300)),
+                  ),
+                ] else
                   NetImage(image, label: title, fit: fit, cacheWidth: 520),
                 const DecoratedBox(
                   decoration: BoxDecoration(

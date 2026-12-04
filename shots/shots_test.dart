@@ -154,7 +154,8 @@ void main() {
   testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV direct', (t) => _shot(t, tv, '3_direct', const LiveScreen()));
   testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV films', (t) => _shot(t, tv, '4_films', const CatalogScreen(kind: CatalogKind.movies)));
   testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV série', (t) => _shot(t, tv, '5_serie',
-      SeriesDetailScreen(series: AppState.I.series.firstWhere((x) => x.id == 5002))));
+      SeriesDetailScreen(series: AppState.I.series.firstWhere((x) => x.id == 5002)),
+      before: () => keys(t, [LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.arrowRight])));
   testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV film', (t) => _shot(t, tv, '6_film',
       MovieDetailScreen(movie: AppState.I.movies.firstWhere((m) => m.id == 1007))));
   testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV profils', (t) async {
@@ -179,8 +180,8 @@ void main() {
   testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'Téléphone menu options', (t) => _shot(t, phone, '9_menu_options', const _PanelDemo(tracks: false)));
   testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'Téléphone saisons', (t) => _shot(t, phone, '10_saisons',
       SeriesDetailScreen(series: AppState.I.series.firstWhere((x) => x.id == 5002)), before: () async {
-        await t.scrollUntilVisible(find.byType(CategoryButton), 250, scrollable: find.byType(Scrollable).first);
-        await t.tap(find.byType(CategoryButton).first);
+        await t.scrollUntilVisible(find.text('Saison 2'), 250, scrollable: find.byType(Scrollable).first);
+        await t.drag(find.byType(Scrollable).first, const Offset(0, -120));
         await t.pump(const Duration(milliseconds: 600));
       }));
   testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'Téléphone accueil', (t) => _shot(t, phone, '1_accueil', null));

@@ -34,6 +34,17 @@ class Native {
     } catch (_) {}
   }
 
+  /// Ferme complètement l'appli (Android). Sans animation : pas de flash à la fermeture.
+  static Future<void> exitApp() async {
+    if (_isAndroid) {
+      try {
+        await _android.invokeMethod('exit');
+        return;
+      } catch (_) {}
+    }
+    await SystemNavigator.pop();
+  }
+
   static Future<bool> isAltIcon() async {
     if (!canSwitchIcon) return false;
     try {

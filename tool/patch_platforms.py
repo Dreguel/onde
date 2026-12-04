@@ -252,6 +252,15 @@ class MainActivity : FlutterActivity() {
                 "cacheDir" -> result.success(cacheDir.absolutePath)
                 "getIcon" -> result.success(isAltIcon())
                 "isTv" -> result.success(isTv())
+                "exit" -> {
+                    result.success(true)
+                    finishAndRemoveTask()
+                    overridePendingTransition(0, 0)
+                    // Laisse le temps d'écrire les réglages, puis ferme vraiment le processus
+                    android.os.Handler(mainLooper).postDelayed({
+                        android.os.Process.killProcess(android.os.Process.myPid())
+                    }, 700)
+                }
                 "multicast" -> {
                     setMulticast(call.argument<Boolean>("on") == true)
                     result.success(true)

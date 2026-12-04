@@ -490,6 +490,64 @@ class AppState extends ChangeNotifier {
     await _prefs.setStringList('recent|$_scope', recentChannels.map((e) => '$e').toList());
   }
 
+  Future<void> removeRecentChannel(int id) async {
+    recentChannels.remove(id);
+    await _prefs.setStringList('recent|$_scope', recentChannels.map((e) => '$e').toList());
+    notifyListeners();
+  }
+
+  Future<void> clearRecentChannels() async {
+    recentChannels = [];
+    await _prefs.remove('recent|$_scope');
+    notifyListeners();
+  }
+
+  // ---------------- Images paysage des films ----------------
+  // La liste des films ne donne que l'affiche (portrait). L'image paysage n'arrive qu'avec
+  // la fiche du film : on la garde pour avoir des bannières nettes (pas une affiche agrandie).
+  Map<int, String>? _art;
+  Map<int, String> get movieArt {
+    if (_art != null) return _art!;
+    try {
+      final raw = _prefs.getString('movieArt');
+      _art = raw == null
+          ? {}
+          : Map<String, dynamic>.from(jsonDecode(raw)).map((k, v) => MapEntry(int.parse(k), '$v'));
+    } catch (_) {
+      _art = {};
+    }
+    return _art!;
+  }
+
+  void rememberArt(int movieId, String url, {bool notify = false}) {
+    if (url.isEmpty || movieArt[movieId] == url) return;
+    movieArt[movieId] = url;
+    if (movieArt.length > 300) movieArt.remove(movieArt.keys.first);
+    _prefs.setString('movieArt', jsonEncode(movieArt.map((k, v) => MapEntry('$k', v))));
+    if (notify) notifyListeners();
+  }
+
+  final Set<int> _artAsked = {};
+
+  /// Va chercher en fond l'image paysage des films en cours (« Continuer à regarder »).
+  Future<void> prefetchArt(Iterable<int> movieIds) async {
+    final a = api;
+    if (a == null) return;
+    final todo = movieIds.where((id) => !movieArt.containsKey(id) && _artAsked.add(id)).take(12).toList();
+    if (todo.isEmpty) return;
+    var got = false;
+    for (final id in todo) {
+      try {
+        final info = await a.movieInfo(id);
+        if (info.backdrop.isNotEmpty) {
+          rememberArt(id, info.backdrop);
+          got = true;
+        }
+      } catch (_) {}
+    }
+    if (got) notifyListeners();
+  }
+
   // ---------------- Reprise de lecture ----------------
   Map<String, dynamic>? progressFor(String key) => progress[key];
 

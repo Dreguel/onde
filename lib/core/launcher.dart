@@ -26,7 +26,14 @@ class Launcher {
         title: m.name,
         image: m.poster,
         urls: _s.api!.movieUrls(m.id, m.extension),
-        meta: {'type': 'movie', 'id': m.id, 'ext': m.extension, 'title': m.name, 'image': m.poster},
+        meta: {
+          'type': 'movie',
+          'id': m.id,
+          'ext': m.extension,
+          'title': m.name,
+          'image': m.poster,
+          if (_s.movieArt[m.id] != null) 'backdrop': _s.movieArt[m.id],
+        },
       );
 
   static String episodeLabel(Episode e) {
@@ -191,6 +198,9 @@ class Menus {
       MenuEntry(Icons.play_arrow_rounded, 'Regarder', () => Launcher.playChannels(context, list, i)),
       MenuEntry(fav ? Icons.star_rounded : Icons.star_outline_rounded,
           fav ? 'Retirer des favoris' : 'Ajouter aux favoris', () => _s.toggleFav(key)),
+      if (_s.recentChannels.contains(c.id))
+        MenuEntry(Icons.history_toggle_off_rounded, 'Retirer des chaînes récentes', () => _s.removeRecentChannel(c.id),
+            danger: true),
     ]);
   }
 
@@ -244,13 +254,13 @@ Future<T?> withLoading<T>(BuildContext context, Future<T> future) async {
   }
 }
 
-void showToast(BuildContext context, String text) {
+void showToast(BuildContext context, String text, {IconData icon = Icons.check_circle_rounded}) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(
       content: Row(
         children: [
-          const Icon(Icons.check_circle_rounded, color: C.accent2, size: 20),
+          Icon(icon, color: C.accent2, size: 20),
           const SizedBox(width: 12),
           Expanded(child: Text(text)),
         ],

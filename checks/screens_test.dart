@@ -126,18 +126,38 @@ void main() {
       testWidgets('fiche série + choix de saison', (tester) async {
         await setDevice(tester, d);
         await pumpScreen(tester, SeriesDetailScreen(series: AppState.I.series.firstWhere((x) => x.id == 5001)));
-        await tester.scrollUntilVisible(find.byType(CategoryButton), 250,
-            scrollable: find.byType(Scrollable).first);
+        final s3 = find.text('Saison 3');
+        await tester.scrollUntilVisible(s3, 250, scrollable: find.byType(Scrollable).first);
         await settle(tester, 2);
         expect(find.text('Saison 1'), findsWidgets);
-        await tester.tap(find.byType(CategoryButton).first);
-        await settle(tester);
-        await tester.ensureVisible(find.text('Saison 3').last);
-        await settle(tester, 2);
-        await tester.tap(find.text('Saison 3').last);
+        await tester.tap(s3);
         await settle(tester);
         expect(find.text('Saison 3', skipOffstage: false), findsOneWidget);
       });
+
+      if (d.tv) {
+        testWidgets('télécommande : boutons → saisons → retour', (tester) async {
+          await setDevice(tester, d);
+          await pumpScreen(tester, SeriesDetailScreen(series: AppState.I.series.firstWhere((x) => x.id == 5001)));
+          await settle(tester, 2);
+          String? label() => FocusManager.instance.primaryFocus?.debugLabel;
+          Future<void> key(LogicalKeyboardKey k) async {
+            await tester.sendKeyEvent(k);
+            await tester.pump(const Duration(milliseconds: 300));
+          }
+
+          await key(LogicalKeyboardKey.arrowDown);
+          expect(label(), 'ma-liste');
+          await key(LogicalKeyboardKey.arrowDown);
+          expect(label(), startsWith('saison-'));
+          final before = label();
+          await key(LogicalKeyboardKey.arrowRight);
+          expect(label(), startsWith('saison-'));
+          expect(label(), isNot(before));
+          await key(LogicalKeyboardKey.arrowUp);
+          expect(label(), 'ma-liste');
+        });
+      }
 
       testWidgets('profils : création + « Qui regarde ? »', (tester) async {
         await setDevice(tester, d);
@@ -214,6 +234,33 @@ void main() {
             await tester.tapAt(tester.getTopLeft(item) + const Offset(34, 23));
             await settle(tester, 4);
           }
+          // Retour = menu, puis haut/bas dans le menu sans « sauter » dans le contenu
+          String? label() => FocusManager.instance.primaryFocus?.debugLabel;
+          Future<void> key(LogicalKeyboardKey k) async {
+            await tester.sendKeyEvent(k);
+            await tester.pump(const Duration(milliseconds: 300));
+          }
+
+          await tester.binding.handlePopRoute();
+          await settle(tester, 2);
+          expect(label(), 'menu-0');
+          for (var i = 0; i < 3; i++) {
+            await key(LogicalKeyboardKey.arrowDown);
+          }
+          expect(label(), 'menu-3');
+          await key(LogicalKeyboardKey.select);
+          await settle(tester, 4);
+          expect(label(), isNot(startsWith('menu')));
+          await tester.binding.handlePopRoute();
+          await settle(tester, 2);
+          expect(label(), 'menu-3');
+          for (final want in ['menu-2', 'menu-1', 'menu-0', 'menu-profil', 'menu-profil']) {
+            await key(LogicalKeyboardKey.arrowUp);
+            expect(label(), want);
+          }
+          await key(LogicalKeyboardKey.arrowRight);
+          expect(label(), isNot(startsWith('menu')));
+          await settle(tester, 10);
         } else {
           for (final label in ['Direct', 'Films', 'Séries', 'Accueil']) {
             await tester.tap(find.text(label).last);

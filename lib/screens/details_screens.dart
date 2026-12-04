@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../core/app_state.dart';
 import '../core/launcher.dart';
@@ -40,7 +41,26 @@ class _Header extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  NetImage(image.isNotEmpty ? image : poster, label: title, cacheWidth: 900),
+                  if (image.isNotEmpty)
+                    NetImage(image, label: title, cacheWidth: 900)
+                  else
+                    // Pas d'image paysage : l'affiche, nette, au centre (plutôt qu'une affiche agrandie et floue)
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(0, MediaQuery.paddingOf(context).top + 12, 0, 18),
+                      child: Center(
+                        child: AspectRatio(
+                          aspectRatio: 2 / 3,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(12),
+                              boxShadow: const [BoxShadow(color: Color(0x99000000), blurRadius: 24, offset: Offset(0, 10))],
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: NetImage(poster, label: title, cacheWidth: 500),
+                          ),
+                        ),
+                      ),
+                    ),
                   const DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
@@ -64,6 +84,8 @@ class _Header extends StatelessWidget {
     }
     return Stack(
       children: [
+        // Pas d'image paysage : on n'agrandit pas l'affiche (floue) — elle est déjà affichée à gauche
+        if (image.isNotEmpty)
         Positioned(
           right: 0,
           top: 0,
@@ -84,7 +106,7 @@ class _Header extends StatelessWidget {
                 stops: [0, 0.5, 1],
               ).createShader(r),
               blendMode: BlendMode.dstIn,
-              child: NetImage(image.isNotEmpty ? image : poster, label: title, cacheWidth: 1280),
+              child: NetImage(image, label: title, cacheWidth: 1280),
             ),
           )),
         ),
@@ -211,11 +233,13 @@ class _ActionIcon extends StatelessWidget {
   final IconData icon;
   final String label;
   final VoidCallback onTap;
-  const _ActionIcon({required this.icon, required this.label, required this.onTap});
+  final FocusNode? focusNode;
+  const _ActionIcon({required this.icon, required this.label, required this.onTap, this.focusNode});
 
   @override
   Widget build(BuildContext context) {
     return Focusable(
+      focusNode: focusNode,
       onTap: onTap,
       radius: 10,
       focusScale: 1.05,
@@ -263,6 +287,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
   Future<void> _load() async {
     try {
       final i = await AppState.I.api!.movieInfo(widget.movie.id);
+      AppState.I.rememberArt(widget.movie.id, i.backdrop);
       if (mounted) setState(() => info = i);
     } catch (_) {}
     if (mounted) setState(() => loading = false);
@@ -289,7 +314,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
               _Ambient(image: (i?.poster.isNotEmpty ?? false) ? i!.poster : m.poster),
               SingleChildScrollView(
                 child: _Header(
-                  image: i?.backdrop ?? '',
+                  image: (i?.backdrop.isNotEmpty ?? false) ? i!.backdrop : (AppState.I.movieArt[m.id] ?? ''),
                   poster: (i?.poster.isNotEmpty ?? false) ? i!.poster : m.poster,
                   title: m.name,
                   children: [
@@ -402,10 +427,42 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
   String? error;
   int? season;
 
+  // Navigation télécommande : ↓ depuis les boutons = saison en cours, ↑ depuis les saisons = « Ma liste »
+  final _favNode = FocusNode(debugLabel: 'ma-liste');
+  final Map<int, FocusNode> _seasonNodes = {};
+  FocusNode _seasonNode(int n) => _seasonNodes.putIfAbsent(n, () => FocusNode(debugLabel: 'saison-$n'));
+
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _favNode.dispose();
+    for (final n in _seasonNodes.values) {
+      n.dispose();
+    }
+    super.dispose();
+  }
+
+  bool _isDown(KeyEvent e) => e is KeyDownEvent || e is KeyRepeatEvent;
+
+  KeyEventResult _onActionsKey(FocusNode _, KeyEvent e, List<int> seasons) {
+    if (!_isDown(e) || e.logicalKey != LogicalKeyboardKey.arrowDown || seasons.length < 2) return KeyEventResult.ignored;
+    _seasonNode(season ?? seasons.first).requestFocus();
+    return KeyEventResult.handled;
+  }
+
+  KeyEventResult _onUpToTop(FocusNode _, KeyEvent e, List<int> seasons) {
+    if (!_isDown(e) || e.logicalKey != LogicalKeyboardKey.arrowUp) return KeyEventResult.ignored;
+    if (seasons.length > 1 && !_seasonNodes.values.any((n) => n.hasFocus)) {
+      _seasonNode(season ?? seasons.first).requestFocus();
+    } else {
+      _favNode.requestFocus();
+    }
+    return KeyEventResult.handled;
   }
 
   Future<void> _load() async {
@@ -443,19 +500,6 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
       if (idx >= 0 && idx < all.length - 1) return all[idx + 1];
     }
     return best;
-  }
-
-  Future<void> _pickSeason(List<int> seasons) async {
-    final i = info;
-    if (i == null) return;
-    final pick = await pickFromList(
-      context,
-      title: 'Saisons',
-      items: [for (final n in seasons) MapEntry('$n', n == 0 ? 'Bonus' : 'Saison $n')],
-      selected: '$season',
-      counts: {for (final n in seasons) '$n': i.seasons[n]?.length ?? 0},
-    );
-    if (pick != null) setState(() => season = int.tryParse(pick));
   }
 
   @override
@@ -517,20 +561,26 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                             () => Launcher.playEpisode(context, s, i, target),
                           ),
                         const SizedBox(height: 10),
-                        _Actions(
-                          children: [
-                            _ActionIcon(
-                              icon: fav ? Icons.check_rounded : Icons.add_rounded,
-                              label: 'Ma liste',
-                              onTap: () => st.toggleFav(key),
-                            ),
-                            if (inProgress)
+                        Focus(
+                          canRequestFocus: false,
+                          skipTraversal: true,
+                          onKeyEvent: (n, e) => _onActionsKey(n, e, seasons),
+                          child: _Actions(
+                            children: [
                               _ActionIcon(
-                                icon: Icons.remove_circle_outline_rounded,
-                                label: 'Retirer de Continuer',
-                                onTap: () => st.removeFromContinue('', {'seriesId': s.id}),
+                                focusNode: _favNode,
+                                icon: fav ? Icons.check_rounded : Icons.add_rounded,
+                                label: 'Ma liste',
+                                onTap: () => st.toggleFav(key),
                               ),
-                          ],
+                              if (inProgress)
+                                _ActionIcon(
+                                  icon: Icons.remove_circle_outline_rounded,
+                                  label: 'Retirer de Continuer',
+                                  onTap: () => st.removeFromContinue('', {'seriesId': s.id}),
+                                ),
+                            ],
+                          ),
                         ),
                         const SizedBox(height: 12),
                         if ((i?.plot.isNotEmpty ?? false) || s.plot.isNotEmpty)
@@ -561,25 +611,58 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                         ],
                       ),
                     ),
-                  // Sélecteur de saison : un bouton « Saison 2 ▾ » qui ouvre la liste
+                  // Épisodes + onglets de saisons, alignés sur la liste (comme Netflix / Apple TV)
                   if (seasons.isNotEmpty)
                     SliverToBoxAdapter(
                       child: Padding(
-                        // TV : aligné sous la colonne de texte (sous « Ma liste ») pour que ↓ arrive dessus
-                        padding: EdgeInsets.fromLTRB(wide ? (s.poster.isNotEmpty ? 238 : 40) : 18, 14, wide ? 40 : 18, 4),
-                        child: Row(
+                        padding: EdgeInsets.fromLTRB(wide ? 40 : 16, wide ? 26 : 16, wide ? 40 : 16, 6),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            if (seasons.length > 1)
-                              CategoryButton(
-                                label: season == 0 ? 'Bonus' : 'Saison $season',
-                                onTap: () => _pickSeason(seasons),
-                              )
-                            else
-                              Text(season == 0 ? 'Bonus' : 'Saison $season',
-                                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-                            const SizedBox(width: 12),
-                            Text('${episodes.length} épisode${episodes.length > 1 ? 's' : ''}',
-                                style: const TextStyle(color: C.muted)),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.baseline,
+                              textBaseline: TextBaseline.alphabetic,
+                              children: [
+                                Text('Épisodes',
+                                    style: TextStyle(
+                                        fontSize: wide ? 22 : 19, fontWeight: FontWeight.w800, letterSpacing: -0.3)),
+                                const SizedBox(width: 10),
+                                Text(
+                                    seasons.length > 1
+                                        ? '${episodes.length} épisode${episodes.length > 1 ? 's' : ''}'
+                                        : '${season == 0 ? 'Bonus' : 'Saison $season'} · ${episodes.length} épisode${episodes.length > 1 ? 's' : ''}',
+                                    style: const TextStyle(color: C.muted, fontSize: 13)),
+                              ],
+                            ),
+                            if (seasons.length > 1) ...[
+                              const SizedBox(height: 12),
+                              SizedBox(
+                                height: 44,
+                                child: Focus(
+                                  canRequestFocus: false,
+                                  skipTraversal: true,
+                                  onKeyEvent: (n, e) => _onUpToTop(n, e, seasons),
+                                  child: ListView(
+                                    scrollDirection: Axis.horizontal,
+                                    clipBehavior: Clip.none,
+                                    children: [
+                                      for (final n in seasons)
+                                        Padding(
+                                          padding: const EdgeInsets.only(right: 8),
+                                          child: _SeasonTab(
+                                            label: n == 0 ? 'Bonus' : 'Saison $n',
+                                            selected: n == season,
+                                            focusNode: _seasonNode(n),
+                                            onSelect: () {
+                                              if (season != n) setState(() => season = n);
+                                            },
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
                           ],
                         ),
                       ),
@@ -588,12 +671,22 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                     padding: EdgeInsets.fromLTRB(wide ? 40 : 12, 6, wide ? 40 : 12, 40),
                     sliver: SliverList.builder(
                       itemCount: episodes.length,
-                      itemBuilder: (_, k) => _EpisodeRow(
-                        episode: episodes[k],
-                        fallbackImage: s.backdrop.isNotEmpty ? s.backdrop : s.poster,
-                        onTap: () => Launcher.playEpisode(context, s, i!, episodes[k]),
-                        onMenu: () => Menus.episode(context, s, i!, episodes[k]),
-                      ),
+                      itemBuilder: (_, k) {
+                        final row = _EpisodeRow(
+                          episode: episodes[k],
+                          fallbackImage: s.backdrop.isNotEmpty ? s.backdrop : s.poster,
+                          onTap: () => Launcher.playEpisode(context, s, i!, episodes[k]),
+                          onMenu: () => Menus.episode(context, s, i!, episodes[k]),
+                        );
+                        if (k > 0) return row;
+                        // ↑ depuis le premier épisode : retour direct sur la saison choisie
+                        return Focus(
+                          canRequestFocus: false,
+                          skipTraversal: true,
+                          onKeyEvent: (n, e) => _onUpToTop(n, e, seasons),
+                          child: row,
+                        );
+                      },
                     ),
                   ),
                 ],
@@ -695,6 +788,43 @@ class _EpisodeRow extends StatelessWidget {
                 ),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Onglet de saison : blanc quand c'est la saison affichée ; à la télécommande, la saison change dès qu'on passe dessus.
+class _SeasonTab extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final FocusNode focusNode;
+  final VoidCallback onSelect;
+  const _SeasonTab({required this.label, required this.selected, required this.focusNode, required this.onSelect});
+
+  @override
+  Widget build(BuildContext context) {
+    return Focusable(
+      focusNode: focusNode,
+      radius: 22,
+      focusScale: 1.06,
+      scrollAlignment: 0.3,
+      onTap: onSelect,
+      onFocus: (f) {
+        if (f && FocusManager.instance.highlightMode == FocusHighlightMode.traditional) onSelect();
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(horizontal: 18),
+        alignment: Alignment.center,
+        color: selected ? Colors.white : Colors.white.withValues(alpha: 0.08),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: selected ? Colors.black : Colors.white70,
+            fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+            fontSize: 14.5,
           ),
         ),
       ),
