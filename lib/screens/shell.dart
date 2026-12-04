@@ -132,6 +132,26 @@ class _ShellState extends State<Shell> {
               body: Stack(
                 children: [
                   Padding(padding: const EdgeInsets.only(left: _SideNav.collapsed), child: body),
+                  // Menu ouvert : voile dégradé sur le contenu (comme Netflix)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: ValueListenableBuilder<bool>(
+                        valueListenable: _SideNav.isOpen,
+                        builder: (_, o, _) => AnimatedOpacity(
+                          opacity: o ? 1 : 0,
+                          duration: const Duration(milliseconds: 260),
+                          child: const DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                stops: [0, 0.35, 0.8],
+                                colors: [Color(0xF208080E), Color(0xB308080E), Color(0x0008080E)],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                   Positioned(
                     left: 0,
                     top: 0,
@@ -231,6 +251,9 @@ class _SideNav extends StatefulWidget {
   final ValueChanged<int> onSelect;
   const _SideNav({required this.selected, required this.onSelect});
 
+  /// Menu ouvert ou non (pour le voile posé sur le contenu)
+  static final isOpen = ValueNotifier<bool>(false);
+
   @override
   State<_SideNav> createState() => _SideNavState();
 }
@@ -277,6 +300,7 @@ class _SideNavState extends State<_SideNav> {
       });
     }
     setState(() => open = f);
+    _SideNav.isOpen.value = f;
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
@@ -364,10 +388,6 @@ class _SideNavState extends State<_SideNav> {
                 ? const [Color(0xFF08080E), Color(0xF508080E)]
                 : const [Color(0xFF0B0B13), Color(0xFF0B0B13)],
           ),
-          // Menu ouvert : voile sombre qui déborde sur le contenu (comme Netflix)
-          boxShadow: open
-              ? const [BoxShadow(color: Color(0xD908080E), blurRadius: 180, spreadRadius: 40, offset: Offset(90, 0))]
-              : const [],
         ),
         child: ClipRect(
           child: SafeArea(
