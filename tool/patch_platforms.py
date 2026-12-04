@@ -169,6 +169,14 @@ def patch_android():
             }
         }
     }
+    // L'analyse « lint » d'Android plante sur certains plugins (webview) : inutile pour nous
+    p.plugins.withId("com.android.application") {
+        p.android.lint.checkReleaseBuilds = false
+        p.android.lint.abortOnError = false
+    }
+    p.tasks.configureEach { t ->
+        if (t.name.startsWith("lintVital")) t.enabled = false
+    }
 }
 """)
     root_kts = os.path.join(ROOT, "android", "build.gradle.kts")

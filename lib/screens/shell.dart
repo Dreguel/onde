@@ -328,6 +328,9 @@ class _SideNavState extends State<_SideNav> {
     super.initState();
     FocusManager.instance.addListener(_track);
     HardwareKeyboard.instance.addHandler(_spyKey);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_SideNav.isOpen.value && !_navNode.hasFocus) _SideNav.isOpen.value = false;
+    });
     _SideNav._focusMenu = () => _itemNodes[widget.selected.clamp(0, _itemNodes.length - 1)].requestFocus();
   }
 

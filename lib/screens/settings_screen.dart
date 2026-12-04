@@ -389,7 +389,10 @@ class _SectionBody extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
                 child: Text(sec.title, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
               ),
-            ConstrainedBox(constraints: const BoxConstraints(maxWidth: 820), child: Column(children: rows)),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 820),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows),
+            ),
           ],
         );
       },

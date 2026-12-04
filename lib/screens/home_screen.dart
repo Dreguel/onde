@@ -1152,11 +1152,13 @@ class _Top10 extends StatelessWidget {
       child: Stack(
         clipBehavior: Clip.none,
         children: [
+          // Le chiffre se colle à gauche de l'affiche (il passe un peu dessous)
           Positioned(
-            left: rank == 10 ? -6 : 0,
+            right: width - 14,
             top: width * 1.5 - size * 0.86,
             child: Text(
               '$rank',
+              textAlign: TextAlign.right,
               style: TextStyle(
                 fontSize: size,
                 height: 1,
