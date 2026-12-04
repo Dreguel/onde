@@ -54,7 +54,7 @@ class FakeApi extends XtreamApi {
         backdrop: '',
         releaseDate: '2019',
         seasons: {
-          for (var s = 1; s <= 3; s++)
+          for (var s = 1; s <= (id == 5003 ? 20 : 3); s++)
             s: [
               for (var e = 1; e <= 8; e++)
                 Episode(

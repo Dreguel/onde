@@ -156,6 +156,9 @@ void main() {
   testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV série', (t) => _shot(t, tv, '5_serie',
       SeriesDetailScreen(series: AppState.I.series.firstWhere((x) => x.id == 5002)),
       before: () => keys(t, [LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.arrowRight])));
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV série 20 saisons', (t) => _shot(t, tv, '5b_serie_20_saisons',
+      SeriesDetailScreen(series: AppState.I.series.firstWhere((x) => x.id == 5003)),
+      before: () => keys(t, [LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.arrowDown])));
   testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV film', (t) => _shot(t, tv, '6_film',
       MovieDetailScreen(movie: AppState.I.movies.firstWhere((m) => m.id == 1007))));
   testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV profils', (t) async {

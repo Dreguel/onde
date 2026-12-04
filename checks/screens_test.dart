@@ -135,6 +135,22 @@ void main() {
         expect(find.text('Saison 3', skipOffstage: false), findsOneWidget);
       });
 
+      testWidgets('série à 20 saisons : bouton + liste', (tester) async {
+        await setDevice(tester, d);
+        await pumpScreen(tester, SeriesDetailScreen(series: AppState.I.series.firstWhere((x) => x.id == 5003)));
+        final btn = find.text('sur 20');
+        await tester.scrollUntilVisible(btn, 250, scrollable: find.byType(Scrollable).first);
+        await settle(tester, 2);
+        await tester.tap(btn);
+        await settle(tester);
+        final s12 = find.text('Saison 12', skipOffstage: false);
+        await tester.ensureVisible(s12.last);
+        await settle(tester, 2);
+        await tester.tap(s12.last);
+        await settle(tester);
+        expect(find.text('Saison 12'), findsOneWidget);
+      });
+
       if (d.tv) {
         testWidgets('télécommande : boutons → saisons → retour', (tester) async {
           await setDevice(tester, d);

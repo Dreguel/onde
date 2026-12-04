@@ -451,14 +451,33 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
 
   KeyEventResult _onActionsKey(FocusNode _, KeyEvent e, List<int> seasons) {
     if (!_isDown(e) || e.logicalKey != LogicalKeyboardKey.arrowDown || seasons.length < 2) return KeyEventResult.ignored;
-    _seasonNode(season ?? seasons.first).requestFocus();
+    _seasonNode(seasons.length > _maxTabs ? -1 : (season ?? seasons.first)).requestFocus();
     return KeyEventResult.handled;
+  }
+
+  /// Au-delà, un seul bouton « Saison X ▾ » qui ouvre la liste (20 onglets, c'est illisible).
+  static const _maxTabs = 6;
+
+  Future<void> _pickSeason(List<int> seasons) async {
+    final i = info;
+    if (i == null) return;
+    final pick = await pickFromList(
+      context,
+      title: 'Saisons',
+      items: [for (final n in seasons) MapEntry('$n', n == 0 ? 'Bonus' : 'Saison $n')],
+      selected: '$season',
+      counts: {for (final n in seasons) '$n': i.seasons[n]?.length ?? 0},
+    );
+    if (pick != null && mounted) {
+      setState(() => season = int.tryParse(pick));
+      _seasonNode(-1).requestFocus();
+    }
   }
 
   KeyEventResult _onUpToTop(FocusNode _, KeyEvent e, List<int> seasons) {
     if (!_isDown(e) || e.logicalKey != LogicalKeyboardKey.arrowUp) return KeyEventResult.ignored;
     if (seasons.length > 1 && !_seasonNodes.values.any((n) => n.hasFocus)) {
-      _seasonNode(season ?? seasons.first).requestFocus();
+      _seasonNode(seasons.length > _maxTabs ? -1 : (season ?? seasons.first)).requestFocus();
     } else {
       _favNode.requestFocus();
     }
@@ -634,7 +653,41 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                                     style: const TextStyle(color: C.muted, fontSize: 13)),
                               ],
                             ),
-                            if (seasons.length > 1) ...[
+                            if (seasons.length > _maxTabs) ...[
+                              const SizedBox(height: 12),
+                              Focus(
+                                canRequestFocus: false,
+                                skipTraversal: true,
+                                onKeyEvent: (n, e) => _onUpToTop(n, e, seasons),
+                                child: Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: Focusable(
+                                    focusNode: _seasonNode(-1),
+                                    radius: 22,
+                                    focusScale: 1.05,
+                                    onTap: () => _pickSeason(seasons),
+                                    child: Container(
+                                      height: 44,
+                                      padding: const EdgeInsets.fromLTRB(18, 0, 12, 0),
+                                      color: Colors.white,
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(season == 0 ? 'Bonus' : 'Saison $season',
+                                              style: const TextStyle(
+                                                  color: Colors.black, fontWeight: FontWeight.w800, fontSize: 14.5)),
+                                          const SizedBox(width: 6),
+                                          Text('sur ${seasons.where((n) => n > 0).length}',
+                                              style: const TextStyle(color: Colors.black54, fontSize: 13)),
+                                          const SizedBox(width: 4),
+                                          const Icon(Icons.expand_more_rounded, color: Colors.black, size: 22),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ] else if (seasons.length > 1) ...[
                               const SizedBox(height: 12),
                               SizedBox(
                                 height: 44,
