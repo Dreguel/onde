@@ -117,6 +117,17 @@ Future<void> loadFonts() async {
   }
 }
 
+// Quelques vraies chaînes de sport (catégorie Sport rangée par paquets)
+const _sportNames = {
+  6: 'FR | CANAL+ FHD',
+  7: 'beIN SPORTS 1 FHD',
+  10: 'beIN SPORTS 2 FHD',
+  13: 'CANAL+ SPORT 360',
+  16: 'RMC SPORT 1',
+  19: 'SPORT TV 1 HD',
+  22: 'Sky Sports Main Event',
+};
+
 void setupCatalog() {
   final account = Account(name: 'Mon IPTV', server: 'http://exemple.com:8080', username: 'user', password: 'pass');
   final liveCats = [
@@ -128,7 +139,7 @@ void setupCatalog() {
     for (var i = 1; i <= 60; i++)
       LiveChannel(
         id: i,
-        name: i == 3 ? 'FR | $longTitle' : 'FR | Chaîne $i HD',
+        name: i == 3 ? 'FR | $longTitle' : _sportNames[i] ?? 'FR | Chaîne $i HD',
         logo: 'test://logo/${i % 8}',
         categoryId: '${(i % 3) + 1}',
         epgId: '',

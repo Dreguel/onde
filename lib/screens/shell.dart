@@ -40,6 +40,9 @@ const _items = [
 class Shell extends StatefulWidget {
   const Shell({super.key});
 
+  /// Un écran peut intercepter « Retour » (ex. : sortir d'un paquet de Sport) ; true = géré.
+  static bool Function()? backHandler;
+
   @override
   State<Shell> createState() => _ShellState();
 }
@@ -96,6 +99,7 @@ class _ShellState extends State<Shell> {
   /// TV : 1er appui = menu de gauche (+ message), 2e appui = on quitte.
   /// Téléphone : retour à l'accueil, puis 2 appuis rapides = on quitte.
   void _onBack() {
+    if (Shell.backHandler?.call() == true) return;
     final now = DateTime.now();
     final armed = _exitArmed != null && now.difference(_exitArmed!) < const Duration(milliseconds: 2500);
     if (armed) {

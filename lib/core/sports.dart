@@ -1,12 +1,13 @@
 import 'app_state.dart';
 import 'models.dart';
 
-/// Un paquet de chaînes de sport dans un pays (« Canal+ · France », « Sport TV · Portugal »…).
+/// Un paquet de chaînes de sport (« Canal+ », « beIN Sports »…) avec toutes ses chaînes,
+/// françaises d'abord, puis portugaises, anglaises, espagnoles et des autres pays.
 class SportPack {
   final String title;
-  final String country;
+  final List<String> countries;
   final List<LiveChannel> channels;
-  const SportPack(this.title, this.country, this.channels);
+  const SportPack(this.title, this.countries, this.channels);
 }
 
 /// Catégorie « Sport » du Direct : seulement les chaînes de sport reconnues par leur nom,
@@ -184,24 +185,39 @@ int sportLang(String name, String category, [int? packIndex]) {
 }
 
 List<SportPack> sportPacks(List<LiveChannel> channels, Map<String, String> categoryNames) {
-  // pays × 100 + paquet → (ordre, chaîne)
-  final buckets = <int, List<(int, LiveChannel)>>{};
+  // Paquets fusionnés par nom (les « Chaînes des clubs » PT, UK et ES n'en font qu'un)
+  final order = <String, int>{};
+  for (var i = 0; i < _packs.length; i++) {
+    order.putIfAbsent(_packs[i].title, () => i);
+  }
+  // nom du paquet → (pays, paquet, ordre, chaîne)
+  final buckets = <String, List<(int, int, int, LiveChannel)>>{};
   for (var i = 0; i < channels.length; i++) {
     final c = channels[i];
     final p = sportPackOf(c.name);
     if (p == null) continue;
     final lang = sportLang(c.name, categoryNames[c.categoryId] ?? '', p);
     if (p == 0 && lang != 0) continue; // Canal+ d'un autre pays (Pologne, Afrique…)
-    // La Canal+ principale passe en tête de son paquet, le reste garde l'ordre du serveur
-    buckets.putIfAbsent(lang * 100 + p, () => []).add((isCanalPlus(c.name) ? i - (1 << 30) : i, c));
+    // La Canal+ principale passe en tête, le reste garde l'ordre du serveur
+    buckets.putIfAbsent(_packs[p].title, () => []).add((lang, p, isCanalPlus(c.name) ? i - (1 << 30) : i, c));
   }
-  final keys = buckets.keys.toList()..sort();
+  final titles = buckets.keys.toList()..sort((a, b) => order[a]!.compareTo(order[b]!));
   return [
-    for (final k in keys)
-      SportPack(
-        _packs[k % 100].title,
-        countryNames[k ~/ 100],
-        [for (final e in (buckets[k]!..sort((a, b) => a.$1.compareTo(b.$1)))) e.$2],
-      ),
+    for (final t in titles)
+      () {
+        final list = buckets[t]!
+          ..sort((a, b) {
+            final l = a.$1.compareTo(b.$1);
+            if (l != 0) return l;
+            final k = a.$2.compareTo(b.$2);
+            return k != 0 ? k : a.$3.compareTo(b.$3);
+          });
+        final countries = <String>[];
+        for (final e in list) {
+          final n = countryNames[e.$1];
+          if (!countries.contains(n)) countries.add(n);
+        }
+        return SportPack(t, countries, [for (final e in list) e.$4]);
+      }(),
   ];
 }
