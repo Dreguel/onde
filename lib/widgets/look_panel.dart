@@ -107,8 +107,8 @@ class ThemePicker extends StatelessWidget {
               focusScale: 1.06,
               onTap: () => AppState.I.setTheme(i),
               child: Container(
-                width: compact ? 88 : 104,
-                padding: const EdgeInsets.fromLTRB(10, 12, 10, 10),
+                width: compact ? 100 : 104,
+                padding: compact ? const EdgeInsets.fromLTRB(6, 9, 6, 8) : const EdgeInsets.fromLTRB(10, 12, 10, 10),
                 decoration: BoxDecoration(
                   color: i == cur ? Colors.white.withValues(alpha: 0.1) : Colors.white.withValues(alpha: 0.03),
                   border: Border.all(color: i == cur ? appThemes[i].a : Colors.white10, width: 2),
@@ -117,8 +117,8 @@ class ThemePicker extends StatelessWidget {
                 child: Column(
                   children: [
                     Container(
-                      width: 40,
-                      height: 40,
+                      width: compact ? 32 : 40,
+                      height: compact ? 32 : 40,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         gradient: LinearGradient(colors: [appThemes[i].b, appThemes[i].a, appThemes[i].c]),
@@ -162,8 +162,8 @@ class BackgroundPicker extends StatelessWidget {
                 final b = appBackgrounds[i];
                 Color tint(Color c, double a) => b.tinted ? Color.alphaBlend(C.accent.withValues(alpha: a), c) : c;
                 return Container(
-                  width: compact ? 88 : 104,
-                  padding: const EdgeInsets.fromLTRB(10, 12, 10, 10),
+                  width: compact ? 100 : 104,
+                  padding: compact ? const EdgeInsets.fromLTRB(6, 9, 6, 8) : const EdgeInsets.fromLTRB(10, 12, 10, 10),
                   decoration: BoxDecoration(
                     color: i == cur ? Colors.white.withValues(alpha: 0.1) : Colors.white.withValues(alpha: 0.03),
                     border: Border.all(color: i == cur ? C.accent : Colors.white10, width: 2),
@@ -173,8 +173,8 @@ class BackgroundPicker extends StatelessWidget {
                     children: [
                       // Aperçu : le fond avec deux « cartes »
                       Container(
-                        width: 64,
-                        height: 40,
+                        width: compact ? 56 : 64,
+                        height: compact ? 34 : 40,
                         padding: const EdgeInsets.all(6),
                         decoration: BoxDecoration(
                           color: tint(b.bg, 0.07),
