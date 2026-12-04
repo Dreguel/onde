@@ -293,7 +293,12 @@ class _SideNav extends StatefulWidget {
   static VoidCallback? _focusMenu;
 
   /// Place le focus sur l'onglet actif du menu (touche Retour).
-  static void focusMenu() => _focusMenu?.call();
+  static void focusMenu() {
+    _allowEnter = DateTime.now();
+    _focusMenu?.call();
+  }
+
+  static DateTime? _allowEnter;
 
   /// Menu ouvert ou non (pour le voile posé sur le contenu)
   static final isOpen = ValueNotifier<bool>(false);
@@ -313,12 +318,34 @@ class _SideNavState extends State<_SideNav> {
   void initState() {
     super.initState();
     FocusManager.instance.addListener(_track);
+    HardwareKeyboard.instance.addHandler(_spyKey);
     _SideNav._focusMenu = () => _itemNodes[widget.selected.clamp(0, _itemNodes.length - 1)].requestFocus();
+  }
+
+  // Dernière touche pressée : le menu ne s'ouvre que si on y va exprès (← ou Retour)
+  LogicalKeyboardKey? _lastKey;
+  DateTime _lastKeyAt = DateTime(2000);
+  bool _spyKey(KeyEvent e) {
+    if (e is KeyDownEvent) {
+      _lastKey = e.logicalKey;
+      _lastKeyAt = DateTime.now();
+    }
+    return false;
+  }
+
+  bool get _wantedEntry {
+    final now = DateTime.now();
+    final allow = _SideNav._allowEnter;
+    if (allow != null && now.difference(allow) < const Duration(milliseconds: 800)) return true;
+    // Au doigt / à la souris : pas de garde
+    if (FocusManager.instance.highlightMode == FocusHighlightMode.touch) return true;
+    return _lastKey == LogicalKeyboardKey.arrowLeft && now.difference(_lastKeyAt) < const Duration(milliseconds: 600);
   }
 
   @override
   void dispose() {
     _SideNav._focusMenu = null;
+    HardwareKeyboard.instance.removeHandler(_spyKey);
     FocusManager.instance.removeListener(_track);
     _navNode.dispose();
     _profileNode.dispose();
@@ -334,6 +361,15 @@ class _SideNavState extends State<_SideNav> {
   }
 
   void _onFocusChange(bool f) {
+    if (f && !open && !_wantedEntry) {
+      // Le focus est tombé dans le menu tout seul (élément disparu, ↑ tout en haut…) :
+      // on le renvoie dans la page au lieu d'ouvrir le menu.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_navNode.hasFocus) return;
+        _leave();
+      });
+      return;
+    }
     if (f && !open) {
       // On entre dans le menu : directement sur l'onglet actif
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -407,10 +443,19 @@ class _SideNavState extends State<_SideNav> {
     _lastOutside = null;
     // Une fois la nouvelle page construite, on place le focus dans son contenu
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      Future.delayed(const Duration(milliseconds: 80), () {
-        if (!mounted || !_navNode.hasFocus) return;
-        _focusContent();
-      });
+      // Plusieurs essais : la nouvelle page peut mettre un peu de temps à se construire (Fire TV)
+      var landed = false;
+      for (final ms in [80, 300, 800, 1600]) {
+        Future.delayed(Duration(milliseconds: ms), () {
+          if (landed || !mounted) return;
+          if (!_navNode.hasFocus) {
+            landed = true;
+            return;
+          }
+          _focusContent();
+          landed = !_navNode.hasFocus || FocusManager.instance.primaryFocus == null;
+        });
+      }
     });
   }
 

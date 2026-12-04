@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../core/app_state.dart';
 import '../core/launcher.dart';
@@ -25,11 +26,59 @@ class _HomeScreenState extends State<HomeScreen> {
   final _spot = ValueNotifier<_Spot?>(null);
   Timer? _spotTimer;
 
+  // TV : ↑/↓ passent d'une ligne à l'autre en revenant sur la dernière vignette visitée (comme Netflix)
+  final Map<int, FocusNode> _railNodes = {};
+  final Map<int, FocusNode> _railLast = {};
+  final Map<String, FocusNode> _actionNodes = {};
+  FocusNode _actionNode(String k) => _actionNodes.putIfAbsent(k, () => FocusNode(debugLabel: 'action-$k'));
+
   @override
   void dispose() {
     _spotTimer?.cancel();
     _spot.dispose();
+    for (final n in [..._railNodes.values, ..._actionNodes.values]) {
+      n.dispose();
+    }
     super.dispose();
+  }
+
+  FocusNode _railNode(int i) =>
+      _railNodes.putIfAbsent(i, () => FocusNode(debugLabel: 'ligne-$i', canRequestFocus: false, skipTraversal: true));
+
+  /// Vignettes d'une ligne (sans le bouton « Gérer »), si elle est construite.
+  List<FocusNode> _cardsOf(int i, FocusNode? action) => [
+        for (final n in _railNode(i).traversalDescendants)
+          if (n != action && n.canRequestFocus && n.context != null) n
+      ];
+
+  bool _goRail(int j, int dir, List<Rail> rails) {
+    for (var k = j; k >= 0 && k < rails.length; k += dir) {
+      final cards = _cardsOf(k, rails[k].actionNode);
+      if (cards.isEmpty) return false; // pas encore construite : défilement normal
+      final last = _railLast[k];
+      (last != null && cards.contains(last) ? last : cards.first).requestFocus();
+      return true;
+    }
+    return true; // plus de ligne : on reste où on est (au lieu de partir dans le menu)
+  }
+
+  KeyEventResult _railKey(int i, KeyEvent e, List<Rail> rails) {
+    if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
+    final k = e.logicalKey;
+    if (k != LogicalKeyboardKey.arrowUp && k != LogicalKeyboardKey.arrowDown) return KeyEventResult.ignored;
+    final pf = FocusManager.instance.primaryFocus;
+    final action = rails[i].actionNode;
+    final onAction = action != null && action.hasPrimaryFocus;
+    if (pf != null && !onAction) _railLast[i] = pf;
+    // ↑ depuis une vignette d'une ligne avec « Gérer » : d'abord le bouton
+    if (k == LogicalKeyboardKey.arrowUp && action != null && !onAction && action.context != null) {
+      action.requestFocus();
+      return KeyEventResult.handled;
+    }
+    final up = k == LogicalKeyboardKey.arrowUp;
+    // ↓ depuis « Gérer » : les vignettes de la même ligne
+    final ok = _goRail(up ? i - 1 : (onAction ? i : i + 1), up ? -1 : 1, rails);
+    return ok ? KeyEventResult.handled : KeyEventResult.ignored;
   }
   int _version = -1;
 
@@ -132,6 +181,7 @@ class _HomeScreenState extends State<HomeScreen> {
         final rails = <Widget>[
             Rail(
               title: 'Continuer à regarder',
+              actionNode: wide ? _actionNode('continue') : null,
               actionLabel: 'Gérer',
               onAction: () => _manageContinue(context),
               count: cont.length,
@@ -164,6 +214,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 Rail(
                   title: title,
                   actionLabel: row == recentCh ? 'Gérer' : null,
+                  actionNode: wide && row == recentCh ? _actionNode('recents') : null,
                   onAction: row == recentCh ? () => _manageRecents(context) : null,
                   count: row.length,
                   itemWidth: 160,
@@ -236,11 +287,21 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                   Expanded(
                     child: RepaintBoundary(
-                      child: ListView(
-                        padding: const EdgeInsets.only(bottom: 40),
-                        cacheExtent: 600,
-                        children: rails,
-                      ),
+                      child: Builder(builder: (context) {
+                        final tvRails = [for (final w in rails) if (w is Rail && w.count > 0) w];
+                        return ListView(
+                          padding: const EdgeInsets.only(bottom: 40),
+                          cacheExtent: 900,
+                          children: [
+                            for (var i = 0; i < tvRails.length; i++)
+                              Focus(
+                                focusNode: _railNode(i),
+                                onKeyEvent: (_, e) => _railKey(i, e, tvRails),
+                                child: tvRails[i],
+                              ),
+                          ],
+                        );
+                      }),
                     ),
                   ),
                 ],

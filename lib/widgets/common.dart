@@ -599,6 +599,7 @@ class Rail extends StatelessWidget {
   final IndexedWidgetBuilder builder;
   final String? actionLabel;
   final VoidCallback? onAction;
+  final FocusNode? actionNode;
 
   const Rail({
     super.key,
@@ -609,6 +610,7 @@ class Rail extends StatelessWidget {
     required this.builder,
     this.actionLabel,
     this.onAction,
+    this.actionNode,
   });
 
   @override
@@ -626,6 +628,7 @@ class Rail extends StatelessWidget {
               children: [
                 Expanded(child: Text(title, style: _sectionStyle)),
                 Focusable(
+                  focusNode: actionNode,
                   onTap: onAction,
                   radius: 16,
                   focusScale: 1.05,

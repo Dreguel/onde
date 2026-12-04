@@ -214,6 +214,33 @@ void main() {
       });
 
       if (d.tv) {
+        testWidgets('télécommande : lignes de l\'accueil', (tester) async {
+          await setDevice(tester, d);
+          await pumpScreen(tester, const HomeScreen());
+          await settle(tester, 2);
+          FocusNode? pf() => FocusManager.instance.primaryFocus;
+          Future<void> key(LogicalKeyboardKey k) async {
+            await tester.sendKeyEvent(k);
+            await tester.pump(const Duration(milliseconds: 300));
+          }
+
+          final first = pf();
+          expect(first, isNotNull);
+          await key(LogicalKeyboardKey.arrowRight);
+          final second = pf();
+          await key(LogicalKeyboardKey.arrowDown);
+          expect(pf(), isNot(second));
+          await key(LogicalKeyboardKey.arrowUp);
+          expect(pf(), same(second)); // revient sur la dernière vignette de « Continuer à regarder »
+          await key(LogicalKeyboardKey.arrowUp);
+          expect(pf()?.debugLabel, 'action-continue');
+          await key(LogicalKeyboardKey.arrowUp);
+          expect(pf()?.debugLabel, 'action-continue');
+          await key(LogicalKeyboardKey.arrowDown);
+          expect(pf(), same(second));
+          await settle(tester, 4);
+        });
+
         testWidgets('télécommande : OK maintenu = menu', (tester) async {
           await setDevice(tester, d);
           await pumpScreen(tester, const CatalogScreen(kind: CatalogKind.movies));
