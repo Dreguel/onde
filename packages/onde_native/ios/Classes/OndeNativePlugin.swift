@@ -38,9 +38,54 @@ public class OndeNativePlugin: NSObject, FlutterPlugin {
           result(true)
         }
       }
+    case "backupWrite":
+      guard let args = call.arguments as? [String: Any],
+            let name = args["name"] as? String,
+            let content = args["content"] as? String else {
+        result(FlutterError(code: "ARG", message: "arguments manquants", details: nil))
+        return
+      }
+      do {
+        let dir = try backupDir()
+        try content.write(to: dir.appendingPathComponent(name), atomically: true, encoding: .utf8)
+        result("Fichiers › Sur mon iPhone › UTOPIA")
+      } catch {
+        result(FlutterError(code: "BACKUP", message: error.localizedDescription, details: nil))
+      }
+    case "backupRead":
+      let name = (call.arguments as? [String: Any])?["name"] as? String ?? ""
+      if let dir = try? backupDir(), let s = try? String(contentsOf: dir.appendingPathComponent(name), encoding: .utf8) {
+        result(s)
+      } else {
+        result(nil)
+      }
+    case "backupPick":
+      DispatchQueue.main.async { self.pick(result: result) }
     default:
       result(FlutterMethodNotImplemented)
     }
+  }
+
+  private func backupDir() throws -> URL {
+    let docs = try FileManager.default.url(for: .documentDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+    let dir = docs.appendingPathComponent("UTOPIA", isDirectory: true)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    return dir
+  }
+
+  private var pickResult: FlutterResult?
+
+  /// Choisir un fichier de sauvegarde (iCloud Drive, Fichiers…).
+  private func pick(result: @escaping FlutterResult) {
+    guard let top = topController() else {
+      result(nil)
+      return
+    }
+    pickResult = result
+    let picker = UIDocumentPickerViewController(documentTypes: ["public.json", "public.text", "public.data"], in: .import)
+    picker.delegate = self
+    picker.allowsMultipleSelection = false
+    top.present(picker, animated: true)
   }
 
   private func topController() -> UIViewController? {
@@ -100,5 +145,24 @@ class OndePlayerController: AVPlayerViewController {
       onClose?()
       onClose = nil
     }
+  }
+}
+
+extension OndeNativePlugin: UIDocumentPickerDelegate {
+  public func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+    let r = pickResult
+    pickResult = nil
+    guard let url = urls.first else {
+      r?(nil)
+      return
+    }
+    let ok = url.startAccessingSecurityScopedResource()
+    defer { if ok { url.stopAccessingSecurityScopedResource() } }
+    r?(try? String(contentsOf: url, encoding: .utf8))
+  }
+
+  public func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+    pickResult?(nil)
+    pickResult = nil
   }
 }

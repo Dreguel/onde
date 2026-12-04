@@ -43,6 +43,8 @@ def patch_android():
         '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>\n'
         '    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>\n'
         '    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE"/>\n'
+        '    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28"/>\n'
+        '    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="28"/>\n'
         '    <uses-feature android:name="android.software.leanback" android:required="false"/>\n'
         '    <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>\n'
     )
@@ -245,6 +247,84 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.File
 
 class MainActivity : FlutterActivity() {
+    private var pendingPick: MethodChannel.Result? = null
+
+    // ---------- Sauvegarde (Téléchargements/UTOPIA, garde le fichier après désinstallation) ----------
+    private fun ownBackup(name: String): Uri? {
+        if (Build.VERSION.SDK_INT < 29) return null
+        val coll = android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI
+        contentResolver.query(
+            coll, arrayOf(android.provider.MediaStore.MediaColumns._ID),
+            "${android.provider.MediaStore.MediaColumns.DISPLAY_NAME}=?", arrayOf(name), null
+        )?.use { c -> if (c.moveToFirst()) return android.content.ContentUris.withAppendedId(coll, c.getLong(0)) }
+        return null
+    }
+
+    private fun legacyFile(name: String): File {
+        val dir = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "UTOPIA")
+        dir.mkdirs()
+        return File(dir, name)
+    }
+
+    private fun hasLegacyAccess(): Boolean =
+        checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+
+    private fun askLegacyAccess() {
+        requestPermissions(arrayOf(
+            android.Manifest.permission.WRITE_EXTERNAL_STORAGE,
+            android.Manifest.permission.READ_EXTERNAL_STORAGE), 4343)
+    }
+
+    private fun writeBackup(name: String, content: String): String {
+        if (Build.VERSION.SDK_INT >= 29) {
+            val uri = ownBackup(name) ?: contentResolver.insert(
+                android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name)
+                    put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/json")
+                    put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/UTOPIA")
+                }) ?: throw Exception("impossible de créer le fichier")
+            contentResolver.openOutputStream(uri, "wt")!!.use { it.write(content.toByteArray()) }
+        } else {
+            if (!hasLegacyAccess()) {
+                askLegacyAccess()
+                throw Exception("autorise l'accès au stockage puis réessaie")
+            }
+            legacyFile(name).writeText(content)
+        }
+        return "Téléchargements/UTOPIA"
+    }
+
+    private fun readBackup(name: String): String? {
+        if (Build.VERSION.SDK_INT >= 29) {
+            val uri = ownBackup(name) ?: return null
+            return contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+        }
+        if (!hasLegacyAccess()) {
+            askLegacyAccess()
+            return null
+        }
+        val f = legacyFile(name)
+        return if (f.exists()) f.readText() else null
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != 4242) return
+        val r = pendingPick
+        pendingPick = null
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null) {
+            r?.success(null)
+            return
+        }
+        try {
+            r?.success(contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() })
+        } catch (e: Exception) {
+            r?.success(null)
+        }
+    }
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "onde/update").setMethodCallHandler { call, result ->
@@ -252,6 +332,33 @@ class MainActivity : FlutterActivity() {
                 "cacheDir" -> result.success(cacheDir.absolutePath)
                 "getIcon" -> result.success(isAltIcon())
                 "isTv" -> result.success(isTv())
+                "backupWrite" -> {
+                    try {
+                        result.success(writeBackup(call.argument<String>("name")!!, call.argument<String>("content")!!))
+                    } catch (e: Exception) {
+                        result.error("BACKUP", e.message, null)
+                    }
+                }
+                "backupRead" -> {
+                    try {
+                        result.success(readBackup(call.argument<String>("name")!!))
+                    } catch (e: Exception) {
+                        result.success(null)
+                    }
+                }
+                "backupPick" -> {
+                    pendingPick = result
+                    val i = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "*/*"
+                    }
+                    try {
+                        startActivityForResult(i, 4242)
+                    } catch (e: Exception) {
+                        pendingPick = null
+                        result.success(null)
+                    }
+                }
                 "lowEnd" -> {
                     val am = getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
                     val mi = android.app.ActivityManager.MemoryInfo()
@@ -485,6 +592,10 @@ def patch_ios():
         "\t<key>NSBonjourServices</key>\n\t<array>\n"
         "\t\t<string>_googlecast._tcp</string>\n\t\t<string>_CC1AD845._googlecast._tcp</string>\n"
         "\t</array>\n"
+    )
+    extra += (
+        "\t<key>UIFileSharingEnabled</key>\n\t<true/>\n"
+        "\t<key>LSSupportsOpeningDocumentsInPlace</key>\n\t<true/>\n"
     )
     if "NSAppTransportSecurity" not in p:
         p = p.replace("<dict>\n", "<dict>\n" + extra, 1)

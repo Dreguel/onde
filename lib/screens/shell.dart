@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'dart:async';
 
 import '../core/app_state.dart';
+import '../core/backup.dart';
 import '../core/epg_cache.dart';
 import '../core/launcher.dart';
 import '../core/native.dart';
@@ -57,6 +58,7 @@ class _ShellState extends State<Shell> {
       if (!AppState.I.hasCatalog) AppState.I.loadCatalog();
     });
     _scheduleDaily();
+    AppState.I.rescheduleRefresh = _scheduleDaily;
     // Vérifie s'il existe une nouvelle version (Android uniquement)
     if (Updater.supported && AppState.I.autoUpdate) {
       Future.delayed(const Duration(seconds: 4), () {
@@ -77,6 +79,7 @@ class _ShellState extends State<Shell> {
     _daily = Timer(next.difference(now), () {
       EpgCache.I.clear();
       AppState.I.loadCatalog();
+      Backup.autoSave();
       _scheduleDaily();
     });
   }
