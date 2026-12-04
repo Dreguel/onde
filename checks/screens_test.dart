@@ -9,7 +9,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:onde/core/app_state.dart';
-import 'package:onde/core/models.dart';
 import 'package:onde/core/theme.dart';
 import 'package:onde/main.dart';
 import 'package:onde/screens/catalog_screen.dart';

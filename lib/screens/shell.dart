@@ -325,7 +325,8 @@ class _SideNavState extends State<_SideNav> {
             height: selected ? 22 : 0,
             decoration: BoxDecoration(color: C.accent, borderRadius: BorderRadius.circular(2)),
           ),
-          SizedBox(width: _SideNav.collapsed - 3, child: Center(child: leading)),
+          // 66 px : rentre aussi dans un élément focusable avec bordure (76 − 4 px de marge intérieure)
+          SizedBox(width: _SideNav.collapsed - 10, child: Center(child: leading)),
           // Le libellé est mis en page sur 200 px puis découpé : la ligne garde la largeur réelle du menu
           Expanded(
             child: ClipRect(
@@ -439,9 +440,8 @@ class _SideNavState extends State<_SideNav> {
 class _NavButton extends StatefulWidget {
   final Widget child;
   final VoidCallback onTap;
-  final bool autofocus;
   final FocusNode? focusNode;
-  const _NavButton({super.key, required this.child, required this.onTap, this.autofocus = false, this.focusNode});
+  const _NavButton({super.key, required this.child, required this.onTap, this.focusNode});
 
   @override
   State<_NavButton> createState() => _NavButtonState();
@@ -453,7 +453,6 @@ class _NavButtonState extends State<_NavButton> {
   @override
   Widget build(BuildContext context) {
     return FocusableActionDetector(
-      autofocus: widget.autofocus,
       focusNode: widget.focusNode,
       onFocusChange: (f) => setState(() => focused = f),
       actions: {
