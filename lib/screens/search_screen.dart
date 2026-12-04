@@ -39,7 +39,9 @@ class _SearchIndex {
   static Future<void> ensure() {
     final s = AppState.I;
     if (version == s.catalogVersion) return Future.value();
-    return _building ??= () async {
+    final pending = _building;
+    if (pending != null) return pending;
+    final f = () async {
       final v = s.catalogVersion;
       final lists = [
         [for (final c in s.channels) c.name],
@@ -52,8 +54,12 @@ class _SearchIndex {
       mv = out[1];
       sr = out[2];
       version = v;
-      _building = null;
     }();
+    _building = f;
+    f.whenComplete(() {
+      if (identical(_building, f)) _building = null;
+    });
+    return f;
   }
 }
 

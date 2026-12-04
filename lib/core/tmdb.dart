@@ -182,7 +182,9 @@ class TitleIndex {
   static Future<void> ensure() {
     final s = AppState.I;
     if (_version == s.catalogVersion) return Future.value();
-    return _building ??= () async {
+    final pending = _building;
+    if (pending != null) return pending;
+    final f = () async {
       final v = s.catalogVersion;
       final mNames = [for (final m in s.movies) m.name];
       final sNames = [for (final x in s.series) x.name];
@@ -191,8 +193,12 @@ class TitleIndex {
       _movies = small ? _buildIndex(mNames) : await compute(_buildIndex, mNames);
       _series = small ? _buildIndex(sNames) : await compute(_buildIndex, sNames);
       _version = v;
-      _building = null;
     }();
+    _building = f;
+    f.whenComplete(() {
+      if (identical(_building, f)) _building = null;
+    });
+    return f;
   }
 
   static T? _match<T>(TmdbItem it, Map<String, List<int>> idx, List<T> list, String Function(T) name) {
