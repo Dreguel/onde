@@ -361,9 +361,13 @@ class _SideNavState extends State<_SideNav> {
         decoration: BoxDecoration(
           gradient: LinearGradient(
             colors: open
-                ? const [Color(0xF708080E), Color(0xE608080E)]
+                ? const [Color(0xFF08080E), Color(0xF508080E)]
                 : const [Color(0xFF0B0B13), Color(0xFF0B0B13)],
           ),
+          // Menu ouvert : voile sombre qui déborde sur le contenu (comme Netflix)
+          boxShadow: open
+              ? const [BoxShadow(color: Color(0xD908080E), blurRadius: 180, spreadRadius: 40, offset: Offset(90, 0))]
+              : const [],
         ),
         child: ClipRect(
           child: SafeArea(
