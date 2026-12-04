@@ -244,6 +244,7 @@ class NetImage extends StatelessWidget {
   final int? cacheWidth;
   final Alignment alignment;
   final double opacity;
+  final bool quiet; // rien pendant le chargement (pas de vignette « lettres ») : grandes images du haut
 
   const NetImage(this.url,
       {super.key,
@@ -251,7 +252,26 @@ class NetImage extends StatelessWidget {
       this.label = '',
       this.cacheWidth,
       this.alignment = Alignment.center,
-      this.opacity = 1});
+      this.opacity = 1,
+      this.quiet = false});
+
+  static int? _decodeWidth(int? cacheWidth) =>
+      cacheWidth == null ? null : (AppState.I.lite && cacheWidth < 800 ? (cacheWidth * 0.8).round() : cacheWidth);
+
+  /// Prépare une image (téléchargée + décodée) avant de l'afficher, exactement comme NetImage
+  /// la demandera : elle apparaît ensuite instantanément, sans étape intermédiaire.
+  static Future<void> precache(BuildContext context, String url, int cacheWidth) async {
+    if (url.isEmpty || offline) return;
+    final r = resolver;
+    if (r != null) return;
+    var u = hiRes(url, cacheWidth);
+    if (u.contains(' ')) u = u.replaceAll(' ', '%20');
+    final provider = ResizeImage.resizeIfNeeded(
+        _decodeWidth(cacheWidth), null, CachedNetworkImageProvider(u, headers: _headers));
+    try {
+      await precacheImage(provider, context, onError: (_, __) {});
+    } catch (_) {}
+  }
 
   static const _placeholderColors = [
     [Color(0xFF2A1F4D), Color(0xFF15151F)],
@@ -299,7 +319,7 @@ class NetImage extends StatelessWidget {
     final lite = AppState.I.lite;
     // Mode léger : les affiches sont décodées un peu plus petites (toujours nettes à l'écran),
     // ce qui laisse 2× plus d'images en mémoire → plus de « recalcul » quand on revient en arrière.
-    final cw = cacheWidth == null ? null : (lite && cacheWidth! < 800 ? (cacheWidth! * 0.8).round() : cacheWidth);
+    final cw = _decodeWidth(cacheWidth);
     final r = resolver;
     if (r != null && url.isNotEmpty) {
       return Image(
@@ -311,7 +331,7 @@ class NetImage extends StatelessWidget {
         errorBuilder: (_, __, ___) => _placeholder(),
       );
     }
-    if (url.isEmpty || offline) return opacity < 1 ? const SizedBox.shrink() : _placeholder();
+    if (url.isEmpty || offline) return opacity < 1 || quiet ? const SizedBox.shrink() : _placeholder();
     return _net(url.contains(' ') ? url.replaceAll(' ', '%20') : url, cw, tint, lite, retry: url != this.url);
   }
 
@@ -333,9 +353,11 @@ class NetImage extends StatelessWidget {
       fadeInDuration: lite ? Duration.zero : const Duration(milliseconds: 180),
       fadeOutDuration: lite ? Duration.zero : const Duration(milliseconds: 120),
       placeholderFadeInDuration: Duration.zero,
-      placeholder: (_, __) => _placeholder(),
+      placeholder: (_, __) => quiet ? const SizedBox.shrink() : _placeholder(),
       // Taille TMDB introuvable : on retente avec l'adresse d'origine
-      errorWidget: (_, __, ___) => retry ? _net(this.url.replaceAll(' ', '%20'), cw, tint, lite, retry: false) : _placeholder(),
+      errorWidget: (_, __, ___) => retry
+          ? _net(this.url.replaceAll(' ', '%20'), cw, tint, lite, retry: false)
+          : (quiet ? const SizedBox.shrink() : _placeholder()),
     );
   }
 }

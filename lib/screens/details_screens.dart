@@ -50,7 +50,7 @@ class _Header extends StatelessWidget {
                 fit: StackFit.expand,
                 children: [
                   if (image.isNotEmpty)
-                    NetImage(image, label: title, cacheWidth: 900)
+                    NetImage(image, label: title, cacheWidth: 900, quiet: true)
                   else
                     // Pas d'image paysage : l'affiche, nette, au centre (plutôt qu'une affiche agrandie et floue)
                     Padding(
@@ -134,7 +134,7 @@ class _Header extends StatelessWidget {
                 stops: [0, 0.5, 1],
               ).createShader(r),
               blendMode: BlendMode.dstIn,
-              child: NetImage(image, label: title, cacheWidth: 1280),
+              child: NetImage(image, label: title, cacheWidth: 1280, quiet: true),
             ),
           )),
         ),
@@ -294,13 +294,19 @@ class _ActionIcon extends StatelessWidget {
   final String label;
   final VoidCallback onTap;
   final FocusNode? focusNode;
-  const _ActionIcon({required this.icon, required this.label, required this.onTap, this.focusNode});
+  final VoidCallback? onFocus;
+  const _ActionIcon({required this.icon, required this.label, required this.onTap, this.focusNode, this.onFocus});
 
   @override
   Widget build(BuildContext context) {
     return Focusable(
       focusNode: focusNode,
       onTap: onTap,
+      onFocus: onFocus == null
+          ? null
+          : (f) {
+              if (f) onFocus!();
+            },
       radius: 10,
       focusScale: 1.05,
       child: SizedBox(
@@ -457,8 +463,10 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                           _ActionIcon(
                             icon: Icons.smart_display_rounded,
                             label: 'Bande-annonce',
+                            onFocus: () => prefetchTrailer('movie:${m.id}', () => movieTrailer(m, info)),
                             onTap: () => openTrailer(
                               context,
+                              'movie:${m.id}',
                               m.name,
                               () => trailer != null ? Future.value(trailer) : movieTrailer(m, info),
                               (t) => showToast(context, t, icon: Icons.smart_display_rounded),
@@ -718,7 +726,11 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                                 _ActionIcon(
                                   icon: Icons.smart_display_rounded,
                                   label: 'Bande-annonce',
-                                  onTap: () => openTrailer(context, s.name, () async {
+                                  onFocus: () => prefetchTrailer('series:${s.id}', () async {
+                                    final tmdb = Tmdb.available ? await Segments.tmdbFor(s, infoTmdb: i?.tmdb ?? 0) : null;
+                                    return seriesTrailer(tmdb ?? 0, i?.trailer ?? '');
+                                  }),
+                                  onTap: () => openTrailer(context, 'series:${s.id}', s.name, () async {
                                     if (trailer != null) return trailer;
                                     final tmdb = Tmdb.available ? await Segments.tmdbFor(s, infoTmdb: i?.tmdb ?? 0) : null;
                                     return seriesTrailer(tmdb ?? 0, i?.trailer ?? '');
