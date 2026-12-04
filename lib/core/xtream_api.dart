@@ -167,6 +167,35 @@ class XtreamApi {
     }
   }
 
+  /// Programmes passés et à venir d'une chaîne (avec l'indication « replay disponible »).
+  Future<List<EpgEntry>> archiveEpg(int streamId) async {
+    try {
+      final body = await _get({'action': 'get_simple_data_table', 'stream_id': '$streamId'},
+          timeout: const Duration(seconds: 25));
+      final decoded = jsonDecode(body);
+      final list = decoded is Map ? decoded['epg_listings'] : null;
+      if (list is! List) return [];
+      final out = <EpgEntry>[];
+      for (final e in list.whereType<Map>()) {
+        final start = _parseEpgTime(e['start_timestamp'], e['start']);
+        final end = _parseEpgTime(e['stop_timestamp'], e['end'] ?? e['stop']);
+        if (start == null || end == null) continue;
+        out.add(EpgEntry(
+          _decodeB64(asStr(e['title'])),
+          _decodeB64(asStr(e['description'])),
+          start,
+          end,
+          rawStart: asStr(e['start']),
+          archive: asInt(e['has_archive']) == 1,
+        ));
+      }
+      out.sort((a, b) => a.start.compareTo(b.start));
+      return out;
+    } catch (_) {
+      return [];
+    }
+  }
+
   // ---- URLs de lecture ----
   String get _u => Uri.encodeComponent(account.username);
   String get _p => Uri.encodeComponent(account.password);
@@ -182,4 +211,22 @@ class XtreamApi {
   List<String> movieUrls(int id, String ext) => ['${account.server}/movie/$_u/$_p/$id.$ext'];
 
   List<String> episodeUrls(String id, String ext) => ['${account.server}/series/$_u/$_p/$id.$ext'];
+
+  /// Replay (« timeshift ») : début au format du serveur AAAA-MM-JJ:HH-MM, durée en minutes.
+  List<String> replayUrls(int id, EpgEntry e) {
+    String two(int n) => n.toString().padLeft(2, '0');
+    var start = '';
+    final m = RegExp(r'^(\d{4}-\d{2}-\d{2})[ T](\d{2}):(\d{2})').firstMatch(e.rawStart);
+    if (m != null) {
+      start = '${m[1]}:${m[2]}-${m[3]}';
+    } else {
+      final t = e.start;
+      start = '${t.year}-${two(t.month)}-${two(t.day)}:${two(t.hour)}-${two(t.minute)}';
+    }
+    final dur = e.end.difference(e.start).inMinutes.clamp(1, 600) + 2;
+    return [
+      '${account.server}/timeshift/$_u/$_p/$dur/$start/$id.ts',
+      '${account.server}/streaming/timeshift.php?username=$_u&password=$_p&stream=$id&start=$start&duration=$dur',
+    ];
+  }
 }

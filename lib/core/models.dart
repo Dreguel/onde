@@ -334,8 +334,10 @@ class EpgEntry {
   final String description;
   final DateTime start;
   final DateTime end;
+  final String rawStart; // heure de début telle que donnée par le serveur (pour le replay)
+  final bool archive; // disponible en replay
 
-  EpgEntry(this.title, this.description, this.start, this.end);
+  EpgEntry(this.title, this.description, this.start, this.end, {this.rawStart = '', this.archive = false});
 
   bool get isNow {
     final n = DateTime.now();

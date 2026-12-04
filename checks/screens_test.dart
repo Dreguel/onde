@@ -273,7 +273,7 @@ void main() {
             await tester.pump(const Duration(milliseconds: 250));
           }
           // Menu latéral compact : on touche l'icône de chaque entrée
-          for (final i in [1, 2, 3, 4, 5, 0]) {
+          for (final i in [1, 2, 3, 4, 5, 6, 0]) {
             final item = find.byKey(ValueKey('nav-$i'));
             await tester.tapAt(tester.getTopLeft(item) + const Offset(34, 23));
             await settle(tester, 4);

@@ -472,7 +472,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   void _saveProgress({bool notify = false}) {
-    if (isLive) return;
+    if (isLive || item.meta['type'] == 'replay') return;
     final dur = player.state.duration;
     final pos = player.state.position;
     if (dur <= Duration.zero || pos <= Duration.zero) return;

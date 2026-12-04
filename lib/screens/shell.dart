@@ -14,6 +14,7 @@ import 'catalog_screen.dart';
 import 'home_screen.dart';
 import 'live_screen.dart';
 import 'profiles_screen.dart';
+import 'replay_screen.dart';
 import 'search_screen.dart';
 import 'settings_screen.dart';
 
@@ -28,6 +29,7 @@ class _NavItem {
 const _items = [
   _NavItem(Icons.home_outlined, Icons.home_rounded, 'Accueil'),
   _NavItem(Icons.live_tv_outlined, Icons.live_tv_rounded, 'Direct'),
+  _NavItem(Icons.history_rounded, Icons.history_rounded, 'Replay'),
   _NavItem(Icons.movie_outlined, Icons.movie_rounded, 'Films'),
   _NavItem(Icons.video_library_outlined, Icons.video_library_rounded, 'Séries'),
   _NavItem(Icons.search_rounded, Icons.search_rounded, 'Recherche'),
@@ -114,12 +116,14 @@ class _ShellState extends State<Shell> {
       case 1:
         return const LiveScreen();
       case 2:
-        return const CatalogScreen(kind: CatalogKind.movies);
+        return const ReplayScreen();
       case 3:
-        return const CatalogScreen(kind: CatalogKind.series);
+        return const CatalogScreen(kind: CatalogKind.movies);
       case 4:
-        return const SearchScreen();
+        return const CatalogScreen(kind: CatalogKind.series);
       case 5:
+        return const SearchScreen();
+      case 6:
         return const SettingsScreen();
       default:
         return const HomeScreen();
@@ -145,7 +149,7 @@ class _ShellState extends State<Shell> {
   Widget build(BuildContext context) {
     final wide = isWide(context);
     // Le téléphone n'a que 4 onglets : Recherche et Réglages passent en haut
-    if (!wide && tab > 3) tab = 0;
+    if (!wide && tab > 4) tab = 0;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -271,7 +275,7 @@ class _ShellState extends State<Shell> {
                 _scrolled = false;
               }),
               destinations: [
-                for (final it in _items.take(4))
+                for (final it in _items.take(5))
                   NavigationDestination(icon: Icon(it.icon), selectedIcon: Icon(it.iconOn), label: it.label),
               ],
             ),
@@ -519,7 +523,7 @@ class _SideNavState extends State<_SideNav> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const SizedBox(height: 22),
+                    const SizedBox(height: 12),
                     _row(
                       leading: const BrandLogo(size: 30, withText: false),
                       label: ShaderMask(
@@ -529,7 +533,7 @@ class _SideNavState extends State<_SideNav> {
                             style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, letterSpacing: 2.5, color: Colors.white)),
                       ),
                     ),
-                    const SizedBox(height: 18),
+                    const SizedBox(height: 8),
                     // Profil : même surlignage que les onglets (sinon on ne voyait pas qu'on était dessus)
                     _NavButton(
                       key: const ValueKey('nav-profile'),
@@ -550,7 +554,7 @@ class _SideNavState extends State<_SideNav> {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 18),
+                    const SizedBox(height: 8),
                     for (var i = 0; i < _items.length; i++)
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 2),
