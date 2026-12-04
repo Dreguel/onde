@@ -143,8 +143,9 @@ void main() {
         await settle(tester, 2);
         await tester.tap(btn);
         await settle(tester);
-        final s12 = find.text('Saison 12', skipOffstage: false);
-        await tester.ensureVisible(s12.last);
+        // La liste est construite au fil du défilement : on descend jusqu'à « Saison 12 »
+        final s12 = find.text('Saison 12');
+        await tester.scrollUntilVisible(s12, 120, scrollable: find.byType(Scrollable).last);
         await settle(tester, 2);
         await tester.tap(s12.last);
         await settle(tester);
