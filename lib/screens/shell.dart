@@ -37,6 +37,7 @@ class Shell extends StatefulWidget {
 
 class _ShellState extends State<Shell> {
   int tab = 0;
+  bool _scrolled = false; // la barre du haut devient opaque quand on fait défiler l'accueil
 
   @override
   void initState() {
@@ -116,14 +117,15 @@ class _ShellState extends State<Shell> {
             );
           }
           final isHome = tab == 0;
+          final clear = isHome && !_scrolled;
           return Scaffold(
             extendBodyBehindAppBar: isHome,
             appBar: AppBar(
-              backgroundColor: isHome ? Colors.transparent : C.bg,
+              backgroundColor: clear ? Colors.transparent : const Color(0xF508080E),
               surfaceTintColor: Colors.transparent,
               elevation: 0,
               scrolledUnderElevation: 0,
-              flexibleSpace: isHome
+              flexibleSpace: clear
                   ? const DecoratedBox(
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
@@ -162,14 +164,26 @@ class _ShellState extends State<Shell> {
                 const SizedBox(width: 4),
               ],
             ),
-            body: body,
+            body: NotificationListener<ScrollUpdateNotification>(
+              onNotification: (n) {
+                if (n.depth == 0 && n.metrics.axis == Axis.vertical) {
+                  final v = n.metrics.pixels > 80;
+                  if (v != _scrolled) setState(() => _scrolled = v);
+                }
+                return false;
+              },
+              child: body,
+            ),
             bottomNavigationBar: NavigationBar(
               backgroundColor: const Color(0xF20E0E16),
               indicatorColor: C.accent.withValues(alpha: 0.28),
               selectedIndex: tab,
               height: 64,
               labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-              onDestinationSelected: (i) => setState(() => tab = i),
+              onDestinationSelected: (i) => setState(() {
+                tab = i;
+                _scrolled = false;
+              }),
               destinations: [
                 for (final it in _items.take(4))
                   NavigationDestination(icon: Icon(it.icon), selectedIcon: Icon(it.iconOn), label: it.label),

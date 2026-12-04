@@ -91,9 +91,11 @@ class _HomeScreenState extends State<HomeScreen> {
         ValueChanged<bool>? spotOn(_Spot Function() make) =>
             wide ? (f) { if (f) _spot.value = make(); } : null;
 
+        final align = wide ? 0.06 : 0.5;
         Widget moviePoster(Movie m, {bool autofocus = false}) => PosterCard(
               width: pw,
               autofocus: autofocus,
+              scrollAlignment: align,
               title: m.name,
               image: m.poster,
               badge: m.rating > 0 ? '★ ${m.rating.toStringAsFixed(1)}' : '',
@@ -104,6 +106,7 @@ class _HomeScreenState extends State<HomeScreen> {
             );
         Widget seriesPoster(Series x) => PosterCard(
               width: pw,
+              scrollAlignment: align,
               title: x.name,
               image: x.poster,
               onTap: () => Menus.openSeries(context, x),
@@ -125,6 +128,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 final dur = math.max(1, asInt(e.value['dur']));
                 return WideCard(
                   width: wideW,
+                  scrollAlignment: align,
                   autofocus: wide && i == 0,
                   onFocus: spotOn(() => _Spot.resume(e.value)),
                   title: asStr(e.value['title']),
@@ -146,6 +150,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 height: 160 * 9 / 16 + 22,
                 builder: (_, i) => WideCard(
                   width: 160,
+                  scrollAlignment: align,
                   onFocus: spotOn(() => _Spot.channel(channelRow[i])),
                   title: channelRow[i].name,
                   image: channelRow[i].logo,
@@ -312,7 +317,7 @@ class _SpotBackground extends StatelessWidget {
                   fit: StackFit.expand,
                   children: [
                     // Ambiance colorée de l'image (floue, gratuite)
-                    AmbientBackground(image: sp.image, opacity: 0.38),
+                    if (sp.kicker != 'EN DIRECT') AmbientBackground(image: sp.image, opacity: 0.38),
                     if (sp.landscape)
                       Positioned(
                         right: 0,
@@ -342,9 +347,21 @@ class _SpotBackground extends StatelessWidget {
                       Positioned(
                         right: 60,
                         top: 40,
-                        width: 220,
-                        height: 124,
-                        child: NetImage(sp.image, label: sp.title, fit: BoxFit.contain, cacheWidth: 400),
+                        width: 260,
+                        height: 146,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [Color(0xFF26263A), Color(0xFF15151F)],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(color: Colors.white10),
+                          ),
+                          padding: const EdgeInsets.all(26),
+                          child: NetImage(sp.image, label: sp.title, fit: BoxFit.contain, cacheWidth: 400),
+                        ),
                       ),
                     const DecoratedBox(
                       decoration: BoxDecoration(
@@ -574,9 +591,11 @@ class _HeroCarouselState extends State<_HeroCarousel> {
           ),
           if (items.length > 1)
             Positioned(
-              right: 20,
-              bottom: 10,
+              left: 0,
+              right: 0,
+              bottom: 6,
               child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   for (var i = 0; i < items.length; i++)
                     AnimatedContainer(
@@ -641,43 +660,93 @@ class _Hero extends StatelessWidget {
     );
 
     if (!wide) {
-      // Téléphone : grande affiche centrée façon appli de streaming
-      final h = math.min(size.height * 0.68, size.width * 1.45);
+      // Téléphone : grande carte-affiche arrondie sur fond d'ambiance (façon Netflix mobile)
+      final top = MediaQuery.paddingOf(context).top + 64;
+      final cardW = math.min(size.width * 0.8, 360.0);
+      final cardH = cardW * 1.32;
       return SizedBox(
-        height: h,
+        height: top + cardH + 24,
         child: Stack(
           fit: StackFit.expand,
           children: [
-            NetImage(image, label: title, cacheWidth: 900),
+            AmbientBackground(image: image, opacity: 0.55),
             const DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [Color(0x00000000), Color(0x00000000), Color(0xD908080E), C.bg],
-                  stops: [0, 0.45, 0.82, 1],
+                  colors: [Color(0x8008080E), Color(0x0008080E), C.bg],
+                  stops: [0, 0.4, 1],
                 ),
               ),
             ),
             Positioned(
-              left: 20,
-              right: 20,
-              bottom: 18,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    title,
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w900, height: 1.05),
+              top: top,
+              left: (size.width - cardW) / 2,
+              width: cardW,
+              height: cardH,
+              child: GestureDetector(
+                onTap: onOpen,
+                child: Container(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+                    boxShadow: const [BoxShadow(color: Color(0x99000000), blurRadius: 30, offset: Offset(0, 16))],
                   ),
-                  const SizedBox(height: 6),
-                  Text(meta, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70, fontSize: 13)),
-                  const SizedBox(height: 14),
-                  buttons,
-                ],
+                  clipBehavior: Clip.antiAlias,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      NetImage(image, label: title, cacheWidth: 800, alignment: Alignment.topCenter),
+                      const DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [Color(0x00000000), Color(0x00000000), Color(0xF2000000)],
+                            stops: [0, 0.5, 1],
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        left: 16,
+                        right: 16,
+                        bottom: 16,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(meta,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(color: Colors.white70, fontSize: 12.5, fontWeight: FontWeight.w600)),
+                            const SizedBox(height: 12),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: PillButton(
+                                    label: isMovie ? 'Lecture' : 'Voir',
+                                    icon: Icons.play_arrow_rounded,
+                                    primary: true,
+                                    expand: true,
+                                    onTap: onPlay,
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: PillButton(
+                                    label: 'Infos',
+                                    icon: Icons.info_outline_rounded,
+                                    expand: true,
+                                    onTap: onOpen,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
           ],

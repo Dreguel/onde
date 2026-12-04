@@ -69,26 +69,23 @@ class _Header extends StatelessWidget {
           top: 0,
           width: size.width * 0.7,
           height: math.min(480, size.height * 0.85),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              NetImage(image.isNotEmpty ? image : poster, label: title, cacheWidth: 1280),
-              const DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(colors: [C.bg, Color(0x0008080E)], stops: [0.0, 0.55]),
-                ),
-              ),
-              const DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Color(0x0008080E), C.bg],
-                    stops: [0.55, 1],
-                  ),
-                ),
-              ),
-            ],
+          // L'image se fond à gauche et en bas dans le fond d'ambiance (pas de bord visible)
+          child: ShaderMask(
+            shaderCallback: (r) => const LinearGradient(
+              colors: [Color(0x00FFFFFF), Colors.white],
+              stops: [0.0, 0.5],
+            ).createShader(r),
+            blendMode: BlendMode.dstIn,
+            child: ShaderMask(
+              shaderCallback: (r) => const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Colors.white, Colors.white, Color(0x00FFFFFF)],
+                stops: [0, 0.5, 1],
+              ).createShader(r),
+              blendMode: BlendMode.dstIn,
+              child: NetImage(image.isNotEmpty ? image : poster, label: title, cacheWidth: 1280),
+            ),
           ),
         ),
         SafeArea(
@@ -192,6 +189,21 @@ Widget _mainButton(BuildContext context, String label, VoidCallback onTap) {
     onTap: onTap,
   );
   return wide ? b : SizedBox(width: double.infinity, child: b);
+}
+
+/// Rangée de petits boutons : alignés à gauche sur TV, répartis sur toute la largeur au téléphone.
+class _Actions extends StatelessWidget {
+  final List<Widget> children;
+  const _Actions({required this.children});
+
+  @override
+  Widget build(BuildContext context) {
+    if (isWide(context)) return Wrap(spacing: 4, children: children);
+    return Row(
+      mainAxisAlignment: children.length > 2 ? MainAxisAlignment.spaceEvenly : MainAxisAlignment.start,
+      children: [for (final c in children) Flexible(child: c)],
+    );
+  }
 }
 
 /// Petits boutons icône + texte (Ma liste, etc.), façon appli de streaming.
@@ -317,8 +329,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                       ),
                     ],
                     const SizedBox(height: 12),
-                    Wrap(
-                      spacing: 4,
+                    _Actions(
                       children: [
                         _ActionIcon(
                           icon: fav ? Icons.check_rounded : Icons.add_rounded,
@@ -463,7 +474,7 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
 
           return Stack(
             children: [
-              _Ambient(image: s.poster.isNotEmpty ? s.poster : s.backdrop),
+              _Ambient(image: (i?.backdrop.isNotEmpty ?? false) ? i!.backdrop : (s.backdrop.isNotEmpty ? s.backdrop : s.poster)),
               CustomScrollView(
                 slivers: [
                   SliverToBoxAdapter(
@@ -492,8 +503,7 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                             () => Launcher.playEpisode(context, s, i, target),
                           ),
                         const SizedBox(height: 10),
-                        Wrap(
-                          spacing: 4,
+                        _Actions(
                           children: [
                             _ActionIcon(
                               icon: fav ? Icons.check_rounded : Icons.add_rounded,

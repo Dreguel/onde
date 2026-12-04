@@ -28,6 +28,8 @@ class Focusable extends StatefulWidget {
   final FocusNode? focusNode;
   final ValueChanged<bool>? onFocus;
   final bool showBorder;
+  /// Où placer l'élément quand il prend le focus (0 = en haut/à gauche, 0.5 = centré).
+  final double scrollAlignment;
 
   const Focusable({
     super.key,
@@ -40,6 +42,7 @@ class Focusable extends StatefulWidget {
     this.focusNode,
     this.onFocus,
     this.showBorder = true,
+    this.scrollAlignment = 0.5,
   });
 
   @override
@@ -111,7 +114,9 @@ class _FocusableState extends State<Focusable> {
 
   @override
   Widget build(BuildContext context) {
-    final scale = _pressed ? 0.95 : (_focused ? widget.focusScale : 1.0);
+    // Au doigt, pas de contour de focus (seulement à la télécommande / au clavier)
+    final focusVisible = _focused && FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
+    final scale = _pressed ? 0.95 : (focusVisible ? widget.focusScale : 1.0);
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,
@@ -131,7 +136,7 @@ class _FocusableState extends State<Focusable> {
           if (f) {
             Scrollable.ensureVisible(
               context,
-              alignment: 0.5,
+              alignment: widget.scrollAlignment,
               duration: const Duration(milliseconds: 260),
               curve: Curves.easeOutCubic,
             );
@@ -162,10 +167,10 @@ class _FocusableState extends State<Focusable> {
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(widget.radius + 2),
                   border: Border.all(
-                    color: _focused && widget.showBorder ? Colors.white.withValues(alpha: 0.95) : Colors.transparent,
+                    color: focusVisible && widget.showBorder ? Colors.white.withValues(alpha: 0.95) : Colors.transparent,
                     width: 2,
                   ),
-                  boxShadow: _focused
+                  boxShadow: focusVisible
                       ? [
                           const BoxShadow(color: Color(0x99000000), blurRadius: 24, offset: Offset(0, 10)),
                           BoxShadow(color: C.accent.withValues(alpha: 0.35), blurRadius: 28, spreadRadius: -2),
@@ -312,6 +317,7 @@ class PosterCard extends StatelessWidget {
   final VoidCallback? onLongPress;
   final bool watched;
   final ValueChanged<bool>? onFocus;
+  final double scrollAlignment;
 
   const PosterCard({
     super.key,
@@ -325,6 +331,7 @@ class PosterCard extends StatelessWidget {
     this.onLongPress,
     this.watched = false,
     this.onFocus,
+    this.scrollAlignment = 0.5,
   });
 
   @override
@@ -344,6 +351,7 @@ class PosterCard extends StatelessWidget {
               onLongPress: onLongPress,
               onFocus: onFocus,
               autofocus: autofocus,
+              scrollAlignment: scrollAlignment,
               radius: 12,
               child: AspectRatio(
                 aspectRatio: 2 / 3,
@@ -412,6 +420,7 @@ class WideCard extends StatelessWidget {
   final ValueChanged<bool>? onFocus;
   final bool showPlay;
   final bool autofocus;
+  final double scrollAlignment;
 
   const WideCard({
     super.key,
@@ -426,6 +435,7 @@ class WideCard extends StatelessWidget {
     this.onFocus,
     this.showPlay = true,
     this.autofocus = false,
+    this.scrollAlignment = 0.5,
   });
 
   @override
@@ -442,6 +452,7 @@ class WideCard extends StatelessWidget {
           onLongPress: onLongPress,
           onFocus: onFocus,
           autofocus: autofocus,
+          scrollAlignment: scrollAlignment,
           radius: 12,
           child: AspectRatio(
             aspectRatio: 16 / 9,
