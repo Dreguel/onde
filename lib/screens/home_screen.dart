@@ -662,7 +662,8 @@ class _Hero extends StatelessWidget {
     if (!wide) {
       // Téléphone : grande carte-affiche arrondie sur fond d'ambiance (façon Netflix mobile)
       final top = MediaQuery.paddingOf(context).top + 64;
-      final cardW = math.min(size.width * 0.8, 360.0);
+      // En paysage, la carte ne doit pas dépasser ~60 % de la hauteur
+      final cardW = math.min(math.min(size.width * 0.8, 360.0), size.height * 0.6 / 1.32);
       final cardH = cardW * 1.32;
       return SizedBox(
         height: top + cardH + 24,

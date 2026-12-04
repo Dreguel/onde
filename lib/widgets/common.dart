@@ -634,7 +634,7 @@ class PillButton extends StatelessWidget {
       radius: 10,
       focusScale: 1.06,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+        padding: EdgeInsets.symmetric(horizontal: expand ? 10 : 20, vertical: 12),
         color: primary ? Colors.white : Colors.white.withValues(alpha: 0.14),
         child: Row(
           mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
@@ -644,14 +644,19 @@ class PillButton extends StatelessWidget {
               Icon(icon, color: primary ? Colors.black : Colors.white, size: 22),
               const SizedBox(width: 8),
             ],
-            Text(
+            Flexible(
+              fit: FlexFit.loose,
+              child: Text(
               label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: primary ? Colors.black : Colors.white,
                 fontWeight: FontWeight.w700,
                 fontSize: 15,
                 letterSpacing: -0.1,
               ),
+            ),
             ),
           ],
         ),
