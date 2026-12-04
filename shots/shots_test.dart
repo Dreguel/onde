@@ -227,4 +227,64 @@ void main() {
       before: () => keys(t, [LogicalKeyboardKey.arrowRight, LogicalKeyboardKey.arrowRight, LogicalKeyboardKey.arrowDown])));
   testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV accueil Top 10', (t) => _shot(t, tv, '13_top10', null,
       before: () => keys(t, [LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.arrowDown])));
+
+  // ---- Nouveautés : Sport, profils, apparence ----
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV sport paquets', (t) => _shot(t, tv, '14_sport', const LiveScreen(),
+      before: () async {
+        await t.tap(find.text('Sport'));
+        await t.pump(const Duration(milliseconds: 400));
+      }));
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV sport beIN', (t) => _shot(t, tv, '15_sport_bein', const LiveScreen(),
+      before: () async {
+        await t.tap(find.text('Sport'));
+        await t.pump(const Duration(milliseconds: 400));
+        await t.tap(find.text('beIN Sports'));
+        await t.pump(const Duration(milliseconds: 600));
+      }));
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'Téléphone sport', (t) => _shot(t, phone, '13_sport', const LiveScreen(),
+      before: () async {
+        await t.tap(find.byType(CategoryButton).first);
+        await t.pump(const Duration(milliseconds: 500));
+        await t.tap(find.text('Sport').last);
+        await t.pump(const Duration(milliseconds: 500));
+      }));
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV profil (édition)', (t) => _shot(t, tv, '16_profil_edition', const ProfilesScreen(),
+      before: () async {
+        await t.tap(find.text('Ajouter'));
+        await t.pump(const Duration(milliseconds: 500));
+      }));
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'Téléphone profil (édition)', (t) => _shot(t, phone, '14_profil_edition', const ProfilesScreen(),
+      before: () async {
+        await t.tap(find.text('Ajouter'));
+        await t.pump(const Duration(milliseconds: 500));
+      }));
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV réglages apparence (bas)', (t) => _shot(t, tv, '17_apparence_bas',
+      const SettingsScreen(),
+      before: () => keys(t, [for (var i = 0; i < 5; i++) LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.arrowRight,
+            for (var i = 0; i < 6; i++) LogicalKeyboardKey.arrowDown])));
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV accueil bleu nuit + grand', (t) async {
+    await AppState.I.setBackground(2);
+    await AppState.I.setUiSize(2);
+    await AppState.I.setFocusColor(1);
+    addTearDown(() async {
+      await AppState.I.setBackground(0);
+      await AppState.I.setUiSize(0);
+      await AppState.I.setFocusColor(0);
+    });
+    await _shot(t, tv, '18_accueil_bleu_grand', null);
+  });
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'Téléphone accueil noir + grand', (t) async {
+    await AppState.I.setBackground(1);
+    await AppState.I.setUiSize(2);
+    addTearDown(() async {
+      await AppState.I.setBackground(0);
+      await AppState.I.setUiSize(0);
+    });
+    await _shot(t, phone, '15_accueil_noir_grand', null);
+  });
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV direct teinté', (t) async {
+    await AppState.I.setBackground(4);
+    addTearDown(() => AppState.I.setBackground(0));
+    await _shot(t, tv, '19_direct_teinte', const LiveScreen());
+  });
 }
