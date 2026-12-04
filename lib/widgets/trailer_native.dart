@@ -7,6 +7,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart' hide Video;
 
 import '../core/app_state.dart';
+import '../core/errors.dart';
 import '../core/native.dart';
 import 'trailer.dart';
 
@@ -16,7 +17,8 @@ class TrailerSource {
   final String video;
   final String? audio; // piste audio séparée (YouTube sépare image et son en HD)
   final String? userAgent;
-  const TrailerSource(this.video, {this.audio, this.userAgent});
+  final String label; // ex. « 720p · HLS », affiché pour savoir ce qui est lu
+  const TrailerSource(this.video, {this.audio, this.userAgent, this.label = ''});
 }
 
 const _iosUa = 'com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)';
@@ -26,15 +28,16 @@ final _resolved = <String, Future<TrailerSource?>>{};
 /// Résolution gardée en mémoire : lancée dès qu'on se place sur « Bande-annonce »,
 /// elle est en général déjà prête quand on appuie sur OK.
 Future<TrailerSource?> resolveTrailer(String id) {
-  final f = _resolved[id] ??= _resolve(id);
+  final key = '$id@${AppState.I.trailerMaxHeight}';
+  final f = _resolved[key] ??= _resolve(id);
   f.then((r) {
-    if (r == null) _resolved.remove(id); // on pourra réessayer
+    if (r == null) _resolved.remove(key); // on pourra réessayer
   });
   return f;
 }
 
 Future<TrailerSource?> _resolve(String id) async {
-  final maxH = AppState.I.lite ? 720 : 1080;
+  final maxH = AppState.I.trailerMaxHeight;
   // Plus fluide : pas plus de 30 images/s (le 60 i/s fait souffrir les petites box), puis la meilleure taille
   int byQuality(VideoStreamInfo a, VideoStreamInfo b) {
     final fa = a.framerate.framesPerSecond > 31 ? 1 : 0, fb = b.framerate.framesPerSecond > 31 ? 1 : 0;
@@ -53,8 +56,13 @@ Future<TrailerSource?> _resolve(String id) async {
         .where((s) => s.videoResolution.height <= maxH && s.videoCodec.startsWith('avc'))
         .toList()
       ..sort(byQuality);
-    if (hls.isNotEmpty) return TrailerSource(hls.first.url.toString(), userAgent: _iosUa);
-  } catch (_) {
+    if (hls.isNotEmpty) {
+      final h = hls.first;
+      return TrailerSource(h.url.toString(), userAgent: _iosUa, label: '${h.videoResolution.height}p · ${h.framerate.framesPerSecond.round()} i/s');
+    }
+    ErrorLog.add('Bande-annonce : pas de flux HLS pour $id', null, where: 'trailer');
+  } catch (e) {
+    ErrorLog.add('Bande-annonce (HLS) : $e', null, where: 'trailer');
   } finally {
     yt.close();
   }
@@ -72,11 +80,13 @@ Future<TrailerSource?> _resolve(String id) async {
     final auds = m.audioOnly.where((s) => s.container == StreamContainer.mp4).toList()
       ..sort((a, b) => b.bitrate.compareTo(a.bitrate));
     if (vids.isNotEmpty && auds.isNotEmpty) {
-      return TrailerSource(vids.first.url.toString(), audio: auds.first.url.toString());
+      final v = vids.first;
+      return TrailerSource(v.url.toString(), audio: auds.first.url.toString(), label: '${v.videoResolution.height}p · ${v.framerate.framesPerSecond.round()} i/s');
     }
     final mux = m.muxed.toList()..sort((a, b) => b.videoResolution.height.compareTo(a.videoResolution.height));
-    if (mux.isNotEmpty) return TrailerSource(mux.first.url.toString());
-  } catch (_) {
+    if (mux.isNotEmpty) return TrailerSource(mux.first.url.toString(), label: '${mux.first.videoResolution.height}p');
+  } catch (e) {
+    ErrorLog.add('Bande-annonce (Android) : $e', null, where: 'trailer');
   } finally {
     yt2.close();
   }
@@ -98,6 +108,7 @@ class _TrailerPlayerScreenState extends State<TrailerPlayerScreen> {
   final _focus = FocusNode(debugLabel: 'bande-annonce');
   final _subs = <StreamSubscription>[];
   bool playing = false, paused = false, showInfo = true, _fallen = false;
+  String _src = '';
   Duration pos = Duration.zero, dur = Duration.zero;
   Timer? _infoTimer;
 
@@ -112,6 +123,7 @@ class _TrailerPlayerScreenState extends State<TrailerPlayerScreen> {
     final src = await resolveTrailer(widget.videoId);
     if (!mounted) return;
     if (src == null) return _fallback();
+    _src = src.label;
     final p = Player(configuration: const PlayerConfiguration(title: 'UTOPIA', bufferSize: 32 * 1024 * 1024));
     final c = VideoController(p, configuration: VideoControllerConfiguration(enableHardwareAcceleration: AppState.I.hwDecode));
     setState(() {
@@ -136,8 +148,9 @@ class _TrailerPlayerScreenState extends State<TrailerPlayerScreen> {
     _subs.add(p.stream.completed.listen((done) {
       if (done && mounted) Navigator.of(context).maybePop();
     }));
-    _subs.add(p.stream.error.listen((_) {
-      if (mounted && !playing) _fallback();
+    _subs.add(p.stream.error.listen((e) {
+      // (mpv signale aussi de simples avertissements : on note, sans abandonner)
+      ErrorLog.add('Bande-annonce (lecture) : $e', null, where: 'trailer');
     }));
     // Quelques secondes d'avance avant de démarrer : lecture sans à-coups ensuite
     final props = {
@@ -160,7 +173,10 @@ class _TrailerPlayerScreenState extends State<TrailerPlayerScreen> {
     }
     // Rien au bout de 15 s : on passe au lecteur YouTube
     Timer(const Duration(seconds: 15), () {
-      if (mounted && !playing) _fallback();
+      if (mounted && !playing) {
+        ErrorLog.add('Bande-annonce : rien après 15 s, passage à YouTube', null, where: 'trailer');
+        _fallback();
+      }
     });
   }
 
@@ -280,6 +296,9 @@ class _TrailerPlayerScreenState extends State<TrailerPlayerScreen> {
                                 const SizedBox(height: 4),
                                 Text(paused ? 'En pause · OK pour reprendre' : 'OK : pause   ←/→ : 10 s   Retour : quitter',
                                     style: const TextStyle(fontSize: 12.5, color: Colors.white70)),
+                                if (_src.isNotEmpty)
+                                  Text('Lecteur UTOPIA · $_src',
+                                      style: const TextStyle(fontSize: 11.5, color: Colors.white54)),
                               ],
                             ),
                           ),

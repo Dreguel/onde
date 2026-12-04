@@ -188,6 +188,9 @@ class AppState extends ChangeNotifier {
   bool get perfOverlay => opt('perfOverlay', false);
   bool get trailers => opt('trailers', true);
   bool get trailerSound => opt('trailerSound', false);
+  // Qualité des bandes-annonces : 0 auto (720p), 1 = 480p, 2 = 720p, 3 = 1080p
+  int get trailerQuality => optInt('trailerQuality', 0);
+  int get trailerMaxHeight => const [720, 480, 720, 1080][trailerQuality.clamp(0, 3)];
   bool get badges => opt('badges', true);
   bool get autoNext => opt('autoNext', true);
   int get autoNextDelay => optInt('autoNextDelay', 10);

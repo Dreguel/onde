@@ -399,6 +399,7 @@ function stopVideo(){if(player&&player.stopVideo)player.stopVideo();}
                             const SizedBox(height: 4),
                             Text(paused ? 'En pause · OK pour reprendre' : 'OK : pause   ←/→ : 10 s   Retour : quitter',
                                 style: const TextStyle(fontSize: 12.5, color: Colors.white70)),
+                            const Text('Lecteur YouTube (secours)', style: TextStyle(fontSize: 11.5, color: Colors.white54)),
                           ],
                         ),
                       ),
