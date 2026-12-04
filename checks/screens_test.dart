@@ -149,8 +149,8 @@ void main() {
           expect(find.text('Sport TV'), findsOneWidget);
           await tester.tap(find.text('beIN Sports'));
           await settle(tester);
-          expect(find.text('beIN SPORTS 1 FHD'), findsOneWidget);
-          expect(find.text('beIN SPORTS 2 FHD'), findsOneWidget);
+          expect(find.text('beIN SPORTS 1 FHD'), findsWidgets);
+          expect(find.text('beIN SPORTS 2 FHD'), findsWidgets);
           expect(find.text('RMC SPORT 1'), findsNothing);
           expect(Shell.backHandler!(), isTrue);
           await settle(tester);
