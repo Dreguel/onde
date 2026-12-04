@@ -117,17 +117,28 @@ class Tmdb {
   }
 
   /// Bande-annonce YouTube (français d'abord, sinon anglais).
+  /// Meilleure bande-annonce YouTube : officielle, vraie « Trailer » (pas un teaser, un extrait
+  /// ou un making-of), en français si elle existe, sinon en anglais, en HD. Une seule requête.
   static Future<String?> trailer(String type, int id) async {
-    for (final lang in ['fr-FR', 'en-US']) {
-      final j = await _get('/$type/$id/videos', {'language': lang});
-      final res = ((j?['results'] as List?) ?? const []).whereType<Map>().where((v) => v['site'] == 'YouTube').toList();
-      res.sort((a, b) {
-        int score(Map v) => (v['type'] == 'Trailer' ? 0 : v['type'] == 'Teaser' ? 1 : 2) + (v['official'] == true ? 0 : 1);
-        return score(a).compareTo(score(b));
-      });
-      if (res.isNotEmpty) return asStr(res.first['key']);
+    final j = await _get('/$type/$id/videos', {'language': 'fr-FR', 'include_video_language': 'fr,en,null'});
+    final res = ((j?['results'] as List?) ?? const []).whereType<Map>().where((v) => v['site'] == 'YouTube').toList();
+    if (res.isEmpty) return null;
+    final bad = RegExp(r'teaser|clip|extrait|featurette|making|behind|spot|recap|review|interview|scene|scène|bonus|promo',
+        caseSensitive: false);
+    int score(Map v) {
+      final t = asStr(v['type']);
+      final name = asStr(v['name']);
+      var sc = t == 'Trailer' ? 0 : (t == 'Teaser' ? 300 : 600);
+      if (bad.hasMatch(name)) sc += 150;
+      if (v['official'] != true) sc += 100;
+      final lang = asStr(v['iso_639_1']);
+      sc += lang == 'fr' ? 0 : (lang == 'en' ? 20 : 40);
+      if (asInt(v['size']) < 1080) sc += 10;
+      return sc;
     }
-    return null;
+
+    res.sort((a, b) => score(a).compareTo(score(b)));
+    return asStr(res.first['key']);
   }
 }
 
