@@ -101,7 +101,7 @@ class _HomeScreenState extends State<HomeScreen> {
               }
             : null;
 
-        final align = wide ? 0.18 : 0.5;
+        final align = wide ? 0.26 : 0.5;
         Widget moviePoster(Movie m, {bool autofocus = false}) => PosterCard(
               width: pw,
               autofocus: autofocus,
@@ -749,14 +749,27 @@ class _Hero extends StatelessWidget {
                                   ),
                                 ),
                                 const SizedBox(width: 10),
-                                Expanded(
-                                  child: PillButton(
-                                    label: 'Infos',
-                                    icon: Icons.info_outline_rounded,
-                                    expand: true,
+                                // Petit écran : bouton Infos réduit à l'icône
+                                if (cardW < 300)
+                                  Focusable(
                                     onTap: onOpen,
+                                    radius: 10,
+                                    child: Container(
+                                      width: 48,
+                                      height: 48,
+                                      color: Colors.white.withValues(alpha: 0.14),
+                                      child: const Icon(Icons.info_outline_rounded),
+                                    ),
+                                  )
+                                else
+                                  Expanded(
+                                    child: PillButton(
+                                      label: 'Infos',
+                                      icon: Icons.info_outline_rounded,
+                                      expand: true,
+                                      onTap: onOpen,
+                                    ),
                                   ),
-                                ),
                               ],
                             ),
                           ],

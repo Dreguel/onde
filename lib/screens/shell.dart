@@ -326,11 +326,19 @@ class _SideNavState extends State<_SideNav> {
             decoration: BoxDecoration(color: C.accent, borderRadius: BorderRadius.circular(2)),
           ),
           SizedBox(width: _SideNav.collapsed - 3, child: Center(child: leading)),
+          // Le libellé est mis en page sur 200 px puis découpé : la ligne garde la largeur réelle du menu
           Expanded(
-            child: AnimatedOpacity(
-              opacity: open ? 1 : 0,
-              duration: const Duration(milliseconds: 180),
-              child: label,
+            child: ClipRect(
+              child: OverflowBox(
+                alignment: Alignment.centerLeft,
+                minWidth: 0,
+                maxWidth: 200,
+                child: AnimatedOpacity(
+                  opacity: open ? 1 : 0,
+                  duration: const Duration(milliseconds: 180),
+                  child: Align(alignment: Alignment.centerLeft, child: label),
+                ),
+              ),
             ),
           ),
         ],
@@ -357,11 +365,7 @@ class _SideNavState extends State<_SideNav> {
           ),
         ),
         child: ClipRect(
-          child: OverflowBox(
-            alignment: Alignment.centerLeft,
-            minWidth: _SideNav.expanded,
-            maxWidth: _SideNav.expanded,
-            child: SafeArea(
+          child: SafeArea(
               right: false,
               child: FocusTraversalGroup(
                 child: Column(
@@ -424,7 +428,6 @@ class _SideNavState extends State<_SideNav> {
                   ],
                 ),
               ),
-            ),
           ),
         ),
       ),
@@ -464,7 +467,6 @@ class _NavButtonState extends State<_NavButton> {
         behavior: HitTestBehavior.opaque,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 160),
-          margin: const EdgeInsets.only(right: 14),
           decoration: BoxDecoration(
             color: focused ? Colors.white.withValues(alpha: 0.14) : Colors.transparent,
             borderRadius: const BorderRadius.horizontal(right: Radius.circular(12)),

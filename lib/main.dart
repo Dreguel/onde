@@ -62,13 +62,15 @@ class UtopiaApp extends StatelessWidget {
       theme: buildTheme(),
       shortcuts: tvShortcuts,
       // Toucher en dehors d'un champ de texte ferme le clavier (iPhone notamment)
-      builder: (context, child) => GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        onTap: () {
-          final f = FocusManager.instance.primaryFocus;
-          if (f?.context?.findAncestorWidgetOfExactType<EditableText>() != null) f!.unfocus();
-        },
-        child: child,
+      builder: (context, child) => _TvScaler(
+        child: GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onTap: () {
+            final f = FocusManager.instance.primaryFocus;
+            if (f?.context?.findAncestorWidgetOfExactType<EditableText>() != null) f!.unfocus();
+          },
+          child: child,
+        ),
       ),
       home: ListenableBuilder(
         listenable: AppState.I,
@@ -78,6 +80,41 @@ class UtopiaApp extends StatelessWidget {
           if (!s.profileChosen) return const ProfilesScreen();
           return const Shell();
         },
+      ),
+    );
+  }
+}
+
+/// Certaines TV affichent l'interface en 1920×1080 « réels » : tout paraîtrait minuscule.
+/// Au-delà de 1400 px de large (écran paysage), on agrandit l'interface proportionnellement
+/// (comme si l'écran faisait 1280 px de large).
+class _TvScaler extends StatelessWidget {
+  final Widget child;
+  const _TvScaler({required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final mq = MediaQuery.of(context);
+    final size = mq.size;
+    if (size.width < 1400 || size.width < size.height * 1.4) return child;
+    final scale = size.width / 1280;
+    final logical = Size(size.width / scale, size.height / scale);
+    return FittedBox(
+      fit: BoxFit.fill,
+      alignment: Alignment.topLeft,
+      child: SizedBox(
+        width: logical.width,
+        height: logical.height,
+        child: MediaQuery(
+          data: mq.copyWith(
+            size: logical,
+            devicePixelRatio: mq.devicePixelRatio * scale,
+            padding: mq.padding / scale,
+            viewPadding: mq.viewPadding / scale,
+            viewInsets: mq.viewInsets / scale,
+          ),
+          child: child,
+        ),
       ),
     );
   }

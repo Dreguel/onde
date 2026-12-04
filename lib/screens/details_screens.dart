@@ -293,7 +293,14 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                   poster: (i?.poster.isNotEmpty ?? false) ? i!.poster : m.poster,
                   title: m.name,
                   children: [
-                    Text(m.name, style: TextStyle(fontSize: isWide(context) ? 36 : 26, fontWeight: FontWeight.w900)),
+                    Text(m.name,
+                        maxLines: 4,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: isWide(context) ? (m.name.length > 40 ? 30 : 36) : (m.name.length > 40 ? 21 : 26),
+                            fontWeight: FontWeight.w900,
+                            height: 1.1,
+                            letterSpacing: -0.5)),
                     const SizedBox(height: 8),
                     _metaLine([
                       _year(i?.releaseDate ?? ''),
@@ -483,7 +490,14 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                       poster: s.poster,
                       title: s.name,
                       children: [
-                        Text(s.name, style: TextStyle(fontSize: wide ? 36 : 26, fontWeight: FontWeight.w900)),
+                        Text(s.name,
+                            maxLines: 4,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                fontSize: wide ? (s.name.length > 40 ? 30 : 36) : (s.name.length > 40 ? 21 : 26),
+                                fontWeight: FontWeight.w900,
+                                height: 1.1,
+                                letterSpacing: -0.5)),
                         const SizedBox(height: 8),
                         _metaLine([
                           _year(s.year.isNotEmpty ? s.year : (i?.releaseDate ?? '')),

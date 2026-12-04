@@ -134,7 +134,8 @@ class _FocusableState extends State<Focusable> {
         onFocusChange: (f) {
           if (!mounted) return;
           setState(() => _focused = f);
-          if (f) {
+          // Au doigt, on ne fait pas défiler la page toute seule (seulement à la télécommande)
+          if (f && FocusManager.instance.highlightMode == FocusHighlightMode.traditional) {
             Scrollable.ensureVisible(
               context,
               alignment: widget.scrollAlignment,
