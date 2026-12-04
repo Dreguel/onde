@@ -21,39 +21,66 @@ class TrailerSource {
 
 const _iosUa = 'com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)';
 
-Future<TrailerSource?> resolveTrailer(String id) async {
+final _resolved = <String, Future<TrailerSource?>>{};
+
+/// Résolution gardée en mémoire : lancée dès qu'on se place sur « Bande-annonce »,
+/// elle est en général déjà prête quand on appuie sur OK.
+Future<TrailerSource?> resolveTrailer(String id) {
+  final f = _resolved[id] ??= _resolve(id);
+  f.then((r) {
+    if (r == null) _resolved.remove(id); // on pourra réessayer
+  });
+  return f;
+}
+
+Future<TrailerSource?> _resolve(String id) async {
+  final maxH = AppState.I.lite ? 720 : 1080;
+  // Plus fluide : pas plus de 30 images/s (le 60 i/s fait souffrir les petites box), puis la meilleure taille
+  int byQuality(VideoStreamInfo a, VideoStreamInfo b) {
+    final fa = a.framerate.framesPerSecond > 31 ? 1 : 0, fb = b.framerate.framesPerSecond > 31 ? 1 : 0;
+    if (fa != fb) return fa.compareTo(fb);
+    return b.videoResolution.height.compareTo(a.videoResolution.height);
+  }
+
+  // 1. HLS (client iOS) : petits morceaux muxés image + son, démarrage rapide, jamais bridé
   final yt = YoutubeExplode();
   try {
-    // 720p sur les petites box (moins à décoder), 1080p ailleurs. H.264 uniquement :
-    // c'est le format que toutes les puces décodent en matériel.
-    final maxH = AppState.I.lite ? 720 : 1080;
     final m = await yt.videos.streams
-        .getManifest(id, ytClients: [YoutubeApiClient.androidVr, YoutubeApiClient.ios])
-        .timeout(const Duration(seconds: 12));
+        .getManifest(id, ytClients: [YoutubeApiClient.ios])
+        .timeout(const Duration(seconds: 8));
+    final hls = m.hls
+        .whereType<HlsMuxedStreamInfo>()
+        .where((s) => s.videoResolution.height <= maxH && s.videoCodec.startsWith('avc'))
+        .toList()
+      ..sort(byQuality);
+    if (hls.isNotEmpty) return TrailerSource(hls.first.url.toString(), userAgent: _iosUa);
+  } catch (_) {
+  } finally {
+    yt.close();
+  }
+  // 2. Image et son séparés (client Android VR)
+  final yt2 = YoutubeExplode();
+  try {
+    final m = await yt2.videos.streams
+        .getManifest(id, ytClients: [YoutubeApiClient.androidVr])
+        .timeout(const Duration(seconds: 8));
     final vids = m.videoOnly
         .where((s) =>
             s.container == StreamContainer.mp4 && s.videoCodec.startsWith('avc') && s.videoResolution.height <= maxH)
         .toList()
-      ..sort((a, b) => b.videoResolution.height.compareTo(a.videoResolution.height));
+      ..sort(byQuality);
     final auds = m.audioOnly.where((s) => s.container == StreamContainer.mp4).toList()
       ..sort((a, b) => b.bitrate.compareTo(a.bitrate));
     if (vids.isNotEmpty && auds.isNotEmpty) {
       return TrailerSource(vids.first.url.toString(), audio: auds.first.url.toString());
     }
-    final hls = m.hls
-        .whereType<HlsMuxedStreamInfo>()
-        .where((s) => s.videoResolution.height <= maxH && s.videoCodec.startsWith('avc'))
-        .toList()
-      ..sort((a, b) => b.videoResolution.height.compareTo(a.videoResolution.height));
-    if (hls.isNotEmpty) return TrailerSource(hls.first.url.toString(), userAgent: _iosUa);
     final mux = m.muxed.toList()..sort((a, b) => b.videoResolution.height.compareTo(a.videoResolution.height));
     if (mux.isNotEmpty) return TrailerSource(mux.first.url.toString());
-    return null;
   } catch (_) {
-    return null;
   } finally {
-    yt.close();
+    yt2.close();
   }
+  return null;
 }
 
 class TrailerPlayerScreen extends StatefulWidget {
@@ -112,9 +139,20 @@ class _TrailerPlayerScreenState extends State<TrailerPlayerScreen> {
     _subs.add(p.stream.error.listen((_) {
       if (mounted && !playing) _fallback();
     }));
-    try {
-      if (src.userAgent != null) await (p.platform as dynamic).setProperty('user-agent', src.userAgent!);
-    } catch (_) {}
+    // Quelques secondes d'avance avant de démarrer : lecture sans à-coups ensuite
+    final props = {
+      if (src.userAgent != null) 'user-agent': src.userAgent!,
+      'cache': 'yes',
+      'demuxer-readahead-secs': '30',
+      'cache-pause-initial': 'yes',
+      'cache-pause-wait': '2',
+      'demuxer-lavf-analyzeduration': '1',
+    };
+    for (final e in props.entries) {
+      try {
+        await (p.platform as dynamic).setProperty(e.key, e.value);
+      } catch (_) {}
+    }
     await p.open(Media(src.video), play: src.audio == null);
     if (src.audio != null) {
       await p.setAudioTrack(AudioTrack.uri(src.audio!));

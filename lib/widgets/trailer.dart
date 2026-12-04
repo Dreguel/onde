@@ -179,15 +179,35 @@ function stopVideo(){if(player&&player.stopVideo)player.stopVideo();}
 /// Bandes-annonces possibles ici (lecteur YouTube intégré : Android et iPhone/iPad).
 bool get trailersSupported => Platform.isAndroid || Platform.isIOS;
 
-/// Ouvre la bande-annonce en plein écran avec le son. Rien n'est chargé tant qu'on ne clique pas :
-/// aucune lenteur ajoutée à la fiche.
-Future<void> openTrailer(BuildContext context, String title, Future<String?> Function() find, void Function(String) toast) async {
+final _ids = <String, Future<String?>>{};
+
+/// Identifiant YouTube d'un titre, cherché une seule fois.
+Future<String?> _trailerId(String key, Future<String?> Function() find) {
+  final f = _ids[key] ??= find().catchError((_) => null);
+  f.then((id) {
+    if (id == null) _ids.remove(key);
+  });
+  return f;
+}
+
+/// À appeler quand le bouton « Bande-annonce » prend le focus : tout est préparé en fond
+/// (recherche + flux vidéo), pour que la lecture démarre presque tout de suite au clic.
+void prefetchTrailer(String key, Future<String?> Function() find) {
+  _trailerId(key, find).then((id) {
+    if (id != null) resolveTrailer(id);
+  });
+}
+
+/// Ouvre la bande-annonce en plein écran avec le son. Rien n'est chargé tant qu'on ne va pas
+/// sur le bouton : aucune lenteur ajoutée à la fiche.
+Future<void> openTrailer(BuildContext context, String key, String title, Future<String?> Function() find,
+    void Function(String) toast) async {
   var done = false;
   // Petit message seulement si la recherche (TMDB) prend un moment
   Future.delayed(const Duration(milliseconds: 400), () {
     if (!done && context.mounted) toast('Recherche de la bande-annonce…');
   });
-  final id = await find();
+  final id = await _trailerId(key, find);
   done = true;
   if (!context.mounted) return;
   if (id == null) {
