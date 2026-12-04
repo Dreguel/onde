@@ -23,20 +23,29 @@ String? youtubeId(String raw) {
 }
 
 /// Bande-annonce d'un film : celle du serveur, sinon celle de TMDB.
+/// TMDB d'abord (bande-annonce officielle choisie avec soin), celle du serveur en secours
+/// (souvent une vidéo quelconque, en basse qualité).
 Future<String?> movieTrailer(Movie m, MovieInfo? info) async {
-  final own = youtubeId(info?.trailer ?? '');
-  if (own != null) return own;
-  if (!Tmdb.available) return null;
-  final date = info?.releaseDate ?? '';
-  final id = (info?.tmdb ?? 0) > 0 ? info!.tmdb : await Tmdb.findMovie(m.name, date.length >= 4 ? date.substring(0, 4) : '');
-  return id == null ? null : Tmdb.trailer('movie', id);
+  if (Tmdb.available) {
+    try {
+      final date = info?.releaseDate ?? '';
+      final id =
+          (info?.tmdb ?? 0) > 0 ? info!.tmdb : await Tmdb.findMovie(m.name, date.length >= 4 ? date.substring(0, 4) : '');
+      final t = id == null ? null : await Tmdb.trailer('movie', id);
+      if (t != null) return t;
+    } catch (_) {}
+  }
+  return youtubeId(info?.trailer ?? '');
 }
 
 Future<String?> seriesTrailer(int tmdb, String serverTrailer) async {
-  final own = youtubeId(serverTrailer);
-  if (own != null) return own;
-  if (!Tmdb.available || tmdb <= 0) return null;
-  return Tmdb.trailer('tv', tmdb);
+  if (Tmdb.available && tmdb > 0) {
+    try {
+      final t = await Tmdb.trailer('tv', tmdb);
+      if (t != null) return t;
+    } catch (_) {}
+  }
+  return youtubeId(serverTrailer);
 }
 
 /// Faut-il lancer les bandes-annonces automatiquement ?
@@ -209,16 +218,16 @@ class _TrailerScreenState extends State<TrailerScreen> {
 
   String _html(String id) => '''
 <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
-<style>html,body{margin:0;padding:0;background:#000;overflow:hidden;height:100%}#p{position:absolute;top:0;left:0;width:100%;height:100%}</style>
+<style>html,body{margin:0;padding:0;background:#000;overflow:hidden;height:100%}#p{position:absolute;left:0;width:100%;top:-16vh;height:132vh}</style>
 </head><body><div id="p"></div>
 <script src="https://www.youtube.com/iframe_api"></script>
 <script>
 var player;
 function onYouTubeIframeAPIReady(){
   player=new YT.Player('p',{videoId:'$id',host:'https://www.youtube-nocookie.com',
-    playerVars:{autoplay:1,controls:0,disablekb:1,fs:0,iv_load_policy:3,modestbranding:1,playsinline:1,rel:0,origin:'https://dreguel.github.io'},
+    playerVars:{autoplay:1,controls:0,disablekb:1,fs:0,iv_load_policy:3,modestbranding:1,playsinline:1,rel:0,cc_load_policy:0,hl:'fr',vq:'hd1080',origin:'https://dreguel.github.io'},
     events:{
-      onReady:function(e){e.target.unMute();e.target.setVolume(90);e.target.playVideo();},
+      onReady:function(e){try{e.target.setPlaybackQuality('hd1080');}catch(x){}e.target.unMute();e.target.setVolume(90);e.target.playVideo();},
       onStateChange:function(e){
         if(e.data==1){try{document.activeElement&&document.activeElement.blur();}catch(x){}Bridge.postMessage('playing');}
         if(e.data==2)Bridge.postMessage('paused');

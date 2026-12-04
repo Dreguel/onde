@@ -126,7 +126,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
   final _rowChips = FocusNode(debugLabel: 'ligne-options', canRequestFocus: false, skipTraversal: true);
   final _lastInRow = <FocusNode, FocusNode>{};
 
-  List<FocusNode> get _rows => [_rowTop, _rowCenter, if (!isLive) _rowSeek, _rowChips];
+  // Sur TV, pas de bouton Retour dans le parcours (touche Retour de la télécommande) :
+  // plus de sortie du film par erreur en appuyant sur ↑ puis OK.
+  List<FocusNode> get _rows => [if (!Native.isTv) _rowTop, _rowCenter, if (!isLive) _rowSeek, _rowChips];
 
   void _focusRow(FocusNode row) {
     final last = _lastInRow[row];
@@ -661,10 +663,23 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (target < Duration.zero) target = Duration.zero;
     if (dur > Duration.zero && target > dur - const Duration(seconds: 2)) target = dur - const Duration(seconds: 2);
     _seekTarget = target;
-    player.seek(target);
+    seekPreview.value = target;
+    // On cumule les appuis et on ne demande la nouvelle position au serveur qu'une fois
+    // qu'on a fini d'appuyer : une seule recherche au lieu de dix (chaque recherche IPTV
+    // recharge le flux, c'était ça les à-coups et les latences).
     _seekTimer?.cancel();
-    _seekTimer = Timer(const Duration(milliseconds: 900), () => _seekTarget = null);
+    _seekTimer = Timer(const Duration(milliseconds: 500), () {
+      if (!mounted) return;
+      player.seek(target);
+      _seekTarget = null;
+      // L'aperçu reste affiché jusqu'à ce que la vidéo soit vraiment repartie de là
+      _previewTimer?.cancel();
+      _previewTimer = Timer(const Duration(seconds: 3), () => seekPreview.value = null);
+    });
   }
+
+  final seekPreview = ValueNotifier<Duration?>(null);
+  Timer? _previewTimer;
 
   void _togglePlay() {
     player.playOrPause();
@@ -949,6 +964,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _toastTimer?.cancel();
     _tapTimer?.cancel();
     _seekTimer?.cancel();
+    _previewTimer?.cancel();
+    seekPreview.dispose();
     _countTimer?.cancel();
     _zapTimer?.cancel();
     player.dispose();
@@ -1305,10 +1322,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _row(
-                    _rowTop,
-                    _CtrlButton(icon: Icons.arrow_back_rounded, tooltip: 'Retour', onTap: () => Navigator.of(context).pop()),
-                  ),
+                  if (Native.isTv)
+                    const SizedBox(width: 4)
+                  else
+                    _row(
+                      _rowTop,
+                      _CtrlButton(icon: Icons.arrow_back_rounded, tooltip: 'Retour', onTap: () => Navigator.of(context).pop()),
+                    ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Padding(
@@ -1426,7 +1446,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (!isLive)
-                    _row(_rowSeek, _SeekBar(player: player, focusNode: seekFocus, onSeek: _seekBy, onInteract: _scheduleHide)),
+                    _row(_rowSeek, _SeekBar(player: player, preview: seekPreview, focusNode: seekFocus, onSeek: _seekBy, onInteract: _scheduleHide)),
                   if (isLive && nowEpg != null)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 8),
@@ -1929,11 +1949,13 @@ class _DoubleTapRipple extends StatelessWidget {
 /// Barre de progression : glisser au doigt, ou ←/→ à la télécommande.
 class _SeekBar extends StatefulWidget {
   final Player player;
+  final ValueNotifier<Duration?> preview; // position visée pendant qu'on appuie sur ←/→
   final FocusNode focusNode;
   final void Function(Duration) onSeek;
   final VoidCallback onInteract;
 
-  const _SeekBar({required this.player, required this.focusNode, required this.onSeek, required this.onInteract});
+  const _SeekBar(
+      {required this.player, required this.preview, required this.focusNode, required this.onSeek, required this.onInteract});
 
   @override
   State<_SeekBar> createState() => _SeekBarState();
@@ -1954,8 +1976,13 @@ class _SeekBarState extends State<_SeekBar> {
     dur = p.state.duration;
     buf = p.state.buffer;
     _subs.add(p.stream.position.listen((v) {
-      if (mounted && dragFraction == null) setState(() => pos = v);
+      if (!mounted || dragFraction != null) return;
+      final want = widget.preview.value;
+      // Vidéo repartie à la position visée : on lâche l'aperçu
+      if (want != null && (v - want).abs() < const Duration(seconds: 4)) widget.preview.value = null;
+      setState(() => pos = v);
     }));
+    widget.preview.addListener(_onPreview);
     _subs.add(p.stream.duration.listen((v) {
       if (mounted) setState(() => dur = v);
     }));
@@ -1964,8 +1991,13 @@ class _SeekBarState extends State<_SeekBar> {
     }));
   }
 
+  void _onPreview() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
+    widget.preview.removeListener(_onPreview);
     for (final s in _subs) {
       s.cancel();
     }
@@ -1974,6 +2006,8 @@ class _SeekBarState extends State<_SeekBar> {
 
   double get _fraction {
     if (dragFraction != null) return dragFraction!;
+    final want = widget.preview.value;
+    if (want != null && dur.inMilliseconds > 0) return (want.inMilliseconds / dur.inMilliseconds).clamp(0.0, 1.0);
     if (dur.inMilliseconds <= 0) return 0;
     return (pos.inMilliseconds / dur.inMilliseconds).clamp(0.0, 1.0);
   }
@@ -2017,7 +2051,9 @@ class _SeekBarState extends State<_SeekBar> {
 
   @override
   Widget build(BuildContext context) {
-    final shownPos = dragFraction != null ? Duration(milliseconds: (dur.inMilliseconds * dragFraction!).round()) : pos;
+    final shownPos = dragFraction != null
+        ? Duration(milliseconds: (dur.inMilliseconds * dragFraction!).round())
+        : (widget.preview.value ?? pos);
     final bufFrac = dur.inMilliseconds > 0 ? (buf.inMilliseconds / dur.inMilliseconds).clamp(0.0, 1.0) : 0.0;
     return Focus(
       focusNode: widget.focusNode,
