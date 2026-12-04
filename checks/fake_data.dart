@@ -6,6 +6,8 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:onde/core/app_state.dart';
 import 'package:onde/core/models.dart';
+import 'package:onde/core/segments.dart';
+import 'package:onde/core/tmdb.dart';
 import 'package:onde/core/xtream_api.dart';
 class Device {
   final String name;
@@ -31,6 +33,19 @@ class FakeApi extends XtreamApi {
 
   @override
   Future<AccountStatus> authenticate() async => AccountStatus('Active', DateTime(2027, 6, 1), 1, 2);
+
+  @override
+  Future<List<EpgEntry>> archiveEpg(int streamId) async {
+    final now = DateTime.now();
+    final base = DateTime(now.year, now.month, now.day).subtract(const Duration(days: 2));
+    return [
+      for (var h = 0; h < 72; h += 2)
+        EpgEntry(h % 6 == 0 ? 'Le grand journal du soir — édition spéciale' : 'Programme numéro $h',
+            'Un résumé du programme pour vérifier la mise en page.', base.add(Duration(hours: h)),
+            base.add(Duration(hours: h + 2)),
+            rawStart: '', archive: true),
+    ];
+  }
 
   @override
   Future<MovieInfo> movieInfo(int id) async => MovieInfo(
@@ -118,7 +133,8 @@ void setupCatalog() {
         categoryId: '${(i % 3) + 1}',
         epgId: '',
         num: i,
-        hasArchive: false,
+        hasArchive: i % 4 == 0,
+        archiveDays: i % 4 == 0 ? 5 : 0,
       ),
   ];
   final vodCats = [for (var i = 1; i <= 25; i++) XCategory('v$i', i == 2 ? 'FILMS | $longTitle' : 'Films catégorie $i')];
@@ -131,7 +147,8 @@ void setupCatalog() {
         categoryId: 'v${(i % 25) + 1}',
         rating: (i % 10).toDouble(),
         extension: 'mkv',
-        added: i,
+        // Les derniers films sont « nouveaux » (badge)
+        added: i > 155 ? DateTime.now().millisecondsSinceEpoch ~/ 1000 - 3600 : i,
       ),
   ];
   final seriesCats = [for (var i = 1; i <= 8; i++) XCategory('s$i', 'Séries $i')];
@@ -150,6 +167,12 @@ void setupCatalog() {
         lastModified: i,
       ),
   ];
+  // Top 10 sans réseau : quelques titres présents dans le catalogue
+  Segments.offline = true;
+  Tmdb.debugTrending = {
+    'movie': [for (final n in [3, 12, 7, 25, 40, 1, 9, 18, 33, 2]) TmdbItem(n, 'Film numéro $n', '', '')],
+    'tv': [for (final n in [2, 4, 6, 8, 11, 13]) TmdbItem(n, 'Série $n', '', '')],
+  };
   AppState.I.profiles = [Profile(id: 'p0', name: 'Moi')];
   AppState.I.profile = AppState.I.profiles.first;
   AppState.I.profileChosen = true;

@@ -18,6 +18,7 @@ import 'package:onde/screens/details_screens.dart';
 import 'package:onde/screens/live_screen.dart';
 import 'package:onde/screens/profiles_screen.dart';
 import 'package:onde/screens/settings_screen.dart';
+import 'package:onde/screens/replay_screen.dart';
 import 'package:onde/screens/login_screen.dart';
 import 'package:onde/screens/home_screen.dart';
 import 'package:onde/core/launcher.dart';
@@ -205,4 +206,25 @@ void main() {
   testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'Téléphone film', (t) => _shot(t, phone, '6_film',
       MovieDetailScreen(movie: AppState.I.movies.firstWhere((m) => m.id == 1007))));
   testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'Téléphone réglages', (t) => _shot(t, phone, '7_reglages', const SettingsScreen()));
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'Téléphone réglages lecture', (t) => _shot(t, phone, '11_reglages_lecture',
+      const SettingsScreen(), before: () async {
+        await t.tap(find.text('Lecture'));
+        await t.pump(const Duration(milliseconds: 600));
+        await t.pump(const Duration(milliseconds: 600));
+      }));
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'Téléphone replay', (t) => _shot(t, phone, '12_replay',
+      const ReplayScreen(), before: () async {
+        await t.tap(find.text('FR | Chaîne 4 HD'));
+        await t.pump(const Duration(milliseconds: 600));
+        await t.pump(const Duration(milliseconds: 600));
+      }));
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV réglages', (t) => _shot(t, tv, '10_reglages', const SettingsScreen(),
+      before: () => keys(t, [LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.arrowRight])));
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV réglages apparence', (t) => _shot(t, tv, '11_reglages_apparence',
+      const SettingsScreen(),
+      before: () => keys(t, [for (var i = 0; i < 5; i++) LogicalKeyboardKey.arrowDown])));
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV replay', (t) => _shot(t, tv, '12_replay', const ReplayScreen(),
+      before: () => keys(t, [LogicalKeyboardKey.arrowRight, LogicalKeyboardKey.arrowRight, LogicalKeyboardKey.arrowDown])));
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV accueil Top 10', (t) => _shot(t, tv, '13_top10', null,
+      before: () => keys(t, [LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.arrowDown])));
 }
