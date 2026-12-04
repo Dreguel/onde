@@ -713,12 +713,39 @@ class AppState extends ChangeNotifier {
   void rememberArt(int movieId, String url, {bool notify = false}) {
     if (url.isEmpty || movieArt[movieId] == url) return;
     movieArt[movieId] = url;
-    if (movieArt.length > 300) movieArt.remove(movieArt.keys.first);
+    if (movieArt.length > 1500) movieArt.remove(movieArt.keys.first);
     _prefs.setString('movieArt', jsonEncode(movieArt.map((k, v) => MapEntry('$k', v))));
     if (notify) notifyListeners();
   }
 
   final Set<int> _artAsked = {};
+
+  // Fiches de films déjà demandées (mémoire) : la fiche s'ouvre sans attendre si on vient
+  // de s'arrêter sur le film à l'accueil, et on ne redemande jamais deux fois la même.
+  final Map<int, MovieInfo> _infoCache = {};
+  final Map<int, Future<MovieInfo?>> _infoReq = {};
+
+  MovieInfo? cachedMovieInfo(int id) => _infoCache[id];
+
+  Future<MovieInfo?> movieInfoCached(int id) {
+    final hit = _infoCache[id];
+    if (hit != null) return Future.value(hit);
+    final a = api;
+    if (a == null) return Future.value(null);
+    return _infoReq[id] ??= () async {
+      try {
+        final i = await a.movieInfo(id);
+        _infoCache[id] = i;
+        if (_infoCache.length > 200) _infoCache.remove(_infoCache.keys.first);
+        rememberArt(id, i.backdrop);
+        return i;
+      } catch (_) {
+        return null;
+      } finally {
+        _infoReq.remove(id);
+      }
+    }();
+  }
 
   /// Va chercher en fond l'image paysage des films en cours (« Continuer à regarder »).
   Future<void> prefetchArt(Iterable<int> movieIds) async {

@@ -118,6 +118,50 @@ class _PlayerScreenState extends State<PlayerScreen> {
   final rootFocus = FocusNode(debugLabel: 'player-root');
   final playFocus = FocusNode(debugLabel: 'player-play');
   final seekFocus = FocusNode(debugLabel: 'player-seek');
+  // Télécommande : les contrôles sont rangés en lignes (haut, centre, barre, options).
+  // ↑/↓ passe d'une ligne à l'autre (en revenant sur le dernier bouton utilisé), ←/→ reste dans la ligne.
+  final _rowTop = FocusNode(debugLabel: 'ligne-haut', canRequestFocus: false, skipTraversal: true);
+  final _rowCenter = FocusNode(debugLabel: 'ligne-centre', canRequestFocus: false, skipTraversal: true);
+  final _rowSeek = FocusNode(debugLabel: 'ligne-barre', canRequestFocus: false, skipTraversal: true);
+  final _rowChips = FocusNode(debugLabel: 'ligne-options', canRequestFocus: false, skipTraversal: true);
+  final _lastInRow = <FocusNode, FocusNode>{};
+
+  List<FocusNode> get _rows => [_rowTop, _rowCenter, if (!isLive) _rowSeek, _rowChips];
+
+  void _focusRow(FocusNode row) {
+    final last = _lastInRow[row];
+    if (last != null && last.context != null && last.canRequestFocus) {
+      last.requestFocus();
+      return;
+    }
+    if (row == _rowCenter) {
+      playFocus.requestFocus();
+      return;
+    }
+    final first = row.traversalDescendants.where((n) => n.canRequestFocus && n.context != null).firstOrNull;
+    first?.requestFocus();
+  }
+
+  KeyEventResult _rowKey(FocusNode row, KeyEvent e) {
+    if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
+    final k = e.logicalKey;
+    if (k != LogicalKeyboardKey.arrowUp && k != LogicalKeyboardKey.arrowDown) return KeyEventResult.ignored;
+    _scheduleHide();
+    final cur = FocusManager.instance.primaryFocus;
+    if (cur != null) _lastInRow[row] = cur;
+    final rows = _rows;
+    final i = rows.indexOf(row);
+    final j = i + (k == LogicalKeyboardKey.arrowDown ? 1 : -1);
+    if (i < 0 || j < 0 || j >= rows.length) return KeyEventResult.handled; // bord : on reste
+    _focusRow(rows[j]);
+    return KeyEventResult.handled;
+  }
+
+  Widget _row(FocusNode node, Widget child) => Focus(
+        focusNode: node,
+        onKeyEvent: (_, e) => _rowKey(node, e),
+        child: FocusTraversalGroup(child: child),
+      );
 
   @override
   void initState() {
@@ -911,6 +955,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
     rootFocus.dispose();
     playFocus.dispose();
     seekFocus.dispose();
+    _rowTop.dispose();
+    _rowCenter.dispose();
+    _rowSeek.dispose();
+    _rowChips.dispose();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     SystemChrome.setPreferredOrientations(DeviceOrientation.values);
     super.dispose();
@@ -1257,7 +1305,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _CtrlButton(icon: Icons.arrow_back_rounded, tooltip: 'Retour', onTap: () => Navigator.of(context).pop()),
+                  _row(
+                    _rowTop,
+                    _CtrlButton(icon: Icons.arrow_back_rounded, tooltip: 'Retour', onTap: () => Navigator.of(context).pop()),
+                  ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Padding(
@@ -1315,7 +1366,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
         ),
         // Centre : lecture / pause (+ ±10 s)
         Center(
-          child: Row(
+          child: _row(
+            _rowCenter,
+            Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               if (isLive && widget.playlist.length > 1)
@@ -1358,6 +1411,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 _CtrlButton(icon: Icons.keyboard_arrow_down_rounded, size: 40, tooltip: 'Chaîne suivante', onTap: () => _zap(1)),
             ],
           ),
+          ),
         ),
         // Bas : barre de progression + options
         Positioned(
@@ -1371,7 +1425,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (!isLive) _SeekBar(player: player, focusNode: seekFocus, onSeek: _seekBy, onInteract: _scheduleHide),
+                  if (!isLive)
+                    _row(_rowSeek, _SeekBar(player: player, focusNode: seekFocus, onSeek: _seekBy, onInteract: _scheduleHide)),
                   if (isLive && nowEpg != null)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 8),
@@ -1386,7 +1441,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       ),
                     ),
                   const SizedBox(height: 4),
-                  Wrap(
+                  _row(
+                    _rowChips,
+                    Wrap(
                     alignment: WrapAlignment.center,
                     spacing: 6,
                     runSpacing: 4,
@@ -1415,6 +1472,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       if (!isLive) _CtrlChip(icon: Icons.speed_rounded, label: 'Vitesse', onTap: _openSpeed),
                       if (hasNext) _CtrlChip(icon: Icons.skip_next_rounded, label: 'Épisode suivant', onTap: _playNext),
                     ],
+                  ),
                   ),
                 ],
               ),
