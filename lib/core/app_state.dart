@@ -161,6 +161,30 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     rebuildEverything();
   }
+
+  // Apparence : fond, taille de l'interface, contour de sélection
+  int get bgStyle => optInt('bg', 0);
+  Future<void> setBackground(int i) async {
+    await _prefs.setInt('opt.bg', i);
+    C.applyBackground(i);
+    notifyListeners();
+    rebuildEverything();
+  }
+
+  int get uiSize => optInt('uiSize', 0).clamp(0, 2);
+  double get uiScale => const [1.0, 0.9, 1.1][uiSize];
+  Future<void> setUiSize(int i) async {
+    await _prefs.setInt('opt.uiSize', i);
+    notifyListeners();
+    rebuildEverything();
+  }
+
+  bool get focusAccent => optInt('focusColor', 0) == 1;
+  Future<void> setFocusColor(int i) async {
+    await _prefs.setInt('opt.focusColor', i);
+    notifyListeners();
+    rebuildEverything();
+  }
   // Sur TV, l'image animée redessine tout l'écran en continu : désactivée par défaut
   bool get animations => opt('animations', !Native.isTv) && !lite;
   bool get perfOverlay => opt('perfOverlay', false);
@@ -278,6 +302,7 @@ class AppState extends ChangeNotifier {
     hwDecode = _prefs.getBool('hwDecode') ?? true;
     hideAdult = _prefs.getBool('hideAdult') ?? true;
     fitMode = _prefs.getInt('fitMode') ?? 0;
+    C.applyBackground(bgStyle);
     C.applyTheme(themeIndex);
     lowEndDevice = Native.lowEnd;
     searchHistory = _prefs.getStringList('searchHistory') ?? [];
@@ -324,17 +349,18 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<Profile> addProfile(String name, int color, bool kids) async {
-    final p = Profile(id: 'p${DateTime.now().millisecondsSinceEpoch}', name: name, color: color, kids: kids);
+  Future<Profile> addProfile(String name, int color, bool kids, {int icon = -1}) async {
+    final p = Profile(id: 'p${DateTime.now().millisecondsSinceEpoch}', name: name, color: color, icon: icon, kids: kids);
     profiles.add(p);
     await _saveProfiles();
     notifyListeners();
     return p;
   }
 
-  Future<void> updateProfile(Profile p, {String? name, int? color, bool? kids}) async {
+  Future<void> updateProfile(Profile p, {String? name, int? color, int? icon, bool? kids}) async {
     if (name != null) p.name = name;
     if (color != null) p.color = color;
+    if (icon != null) p.icon = icon;
     if (kids != null) p.kids = kids;
     await _saveProfiles();
     if (p.id == profile.id) _applyFilter();

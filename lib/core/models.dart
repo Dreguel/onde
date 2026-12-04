@@ -390,16 +390,18 @@ class Profile {
   final String id;
   String name;
   int color; // index dans la palette d'avatars
+  int icon; // index dans les dessins d'avatar, -1 = initiale du prénom
   bool kids; // profil enfant : contenus adultes toujours masqués
 
-  Profile({required this.id, required this.name, this.color = 0, this.kids = false});
+  Profile({required this.id, required this.name, this.color = 0, this.icon = -1, this.kids = false});
 
-  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'color': color, 'kids': kids};
+  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'color': color, 'icon': icon, 'kids': kids};
 
   factory Profile.fromJson(Map<String, dynamic> j) => Profile(
         id: asStr(j['id']),
         name: asStr(j['name']),
         color: asInt(j['color']),
+        icon: j['icon'] == null ? -1 : asInt(j['icon']),
         kids: j['kids'] == true,
       );
 }

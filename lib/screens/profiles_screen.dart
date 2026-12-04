@@ -7,6 +7,7 @@ import '../widgets/common.dart';
 import '../widgets/pin_pad.dart';
 import '../widgets/tv_text_field.dart';
 
+// Les 8 premières gardent leur place (profils déjà créés)
 const avatarGradients = <List<Color>>[
   [Color(0xFF8B5CF6), Color(0xFF2DD4BF)],
   [Color(0xFFEC4899), Color(0xFFF59E0B)],
@@ -16,6 +17,64 @@ const avatarGradients = <List<Color>>[
   [Color(0xFF6366F1), Color(0xFFA855F7)],
   [Color(0xFFEAB308), Color(0xFF84CC16)],
   [Color(0xFF64748B), Color(0xFF0EA5E9)],
+  // Unies et vives
+  [Color(0xFFEF4444), Color(0xFFB91C1C)],
+  [Color(0xFFF59E0B), Color(0xFFD97706)],
+  [Color(0xFF10B981), Color(0xFF047857)],
+  [Color(0xFF06B6D4), Color(0xFF0E7490)],
+  [Color(0xFF2563EB), Color(0xFF1E3A8A)],
+  [Color(0xFFA855F7), Color(0xFF6B21A8)],
+  [Color(0xFFF472B6), Color(0xFFBE185D)],
+  [Color(0xFF1F2937), Color(0xFF4B5563)],
+  // Dégradés
+  [Color(0xFFFF5F6D), Color(0xFFFFC371)],
+  [Color(0xFF00C9FF), Color(0xFF92FE9D)],
+  [Color(0xFFFC466B), Color(0xFF3F5EFB)],
+  [Color(0xFFF7971E), Color(0xFFFFD200)],
+  [Color(0xFF11998E), Color(0xFF38EF7D)],
+  [Color(0xFFDA22FF), Color(0xFF9733EE)],
+  [Color(0xFFFF512F), Color(0xFFDD2476)],
+  [Color(0xFF4568DC), Color(0xFFB06AB3)],
+  [Color(0xFF43C6AC), Color(0xFF191654)],
+  [Color(0xFFFFAFBD), Color(0xFFFFC3A0)],
+  [Color(0xFF834D9B), Color(0xFFD04ED6)],
+  [Color(0xFF0F2027), Color(0xFF2C5364)],
+];
+
+/// Dessins d'avatar (à la place de l'initiale)
+const avatarIcons = <IconData>[
+  Icons.face_rounded,
+  Icons.face_3_rounded,
+  Icons.face_6_rounded,
+  Icons.child_care_rounded,
+  Icons.pets_rounded,
+  Icons.cruelty_free_rounded,
+  Icons.emoji_nature_rounded,
+  Icons.sports_soccer_rounded,
+  Icons.sports_basketball_rounded,
+  Icons.sports_esports_rounded,
+  Icons.music_note_rounded,
+  Icons.headphones_rounded,
+  Icons.movie_rounded,
+  Icons.theater_comedy_rounded,
+  Icons.rocket_launch_rounded,
+  Icons.auto_awesome_rounded,
+  Icons.star_rounded,
+  Icons.favorite_rounded,
+  Icons.bolt_rounded,
+  Icons.whatshot_rounded,
+  Icons.nightlight_round,
+  Icons.wb_sunny_rounded,
+  Icons.local_pizza_rounded,
+  Icons.icecream_rounded,
+  Icons.cake_rounded,
+  Icons.coffee_rounded,
+  Icons.directions_car_rounded,
+  Icons.flight_rounded,
+  Icons.beach_access_rounded,
+  Icons.park_rounded,
+  Icons.palette_rounded,
+  Icons.diamond_rounded,
 ];
 
 class ProfileAvatar extends StatelessWidget {
@@ -27,6 +86,7 @@ class ProfileAvatar extends StatelessWidget {
   Widget build(BuildContext context) {
     final g = avatarGradients[profile.color % avatarGradients.length];
     final initial = profile.name.trim().isEmpty ? '?' : profile.name.trim().characters.first.toUpperCase();
+    final icon = profile.icon >= 0 && profile.icon < avatarIcons.length ? avatarIcons[profile.icon] : null;
     return Container(
       width: size,
       height: size,
@@ -38,8 +98,11 @@ class ProfileAvatar extends StatelessWidget {
       child: Stack(
         alignment: Alignment.center,
         children: [
-          Text(initial,
-              style: TextStyle(fontSize: size * 0.46, fontWeight: FontWeight.w800, color: Colors.white, height: 1)),
+          if (icon != null)
+            Icon(icon, size: size * 0.58, color: Colors.white)
+          else
+            Text(initial,
+                style: TextStyle(fontSize: size * 0.46, fontWeight: FontWeight.w800, color: Colors.white, height: 1)),
           if (profile.kids)
             Positioned(
               right: size * 0.06,
@@ -79,9 +142,9 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
     if (result.delete && p != null) {
       await s.deleteProfile(p);
     } else if (p == null) {
-      await s.addProfile(result.name, result.color, result.kids);
+      await s.addProfile(result.name, result.color, result.kids, icon: result.icon);
     } else {
-      await s.updateProfile(p, name: result.name, color: result.color, kids: result.kids);
+      await s.updateProfile(p, name: result.name, color: result.color, icon: result.icon, kids: result.kids);
     }
     if (mounted) setState(() {});
   }
@@ -223,9 +286,10 @@ class _ProfileTile extends StatelessWidget {
 class _ProfileEdit {
   final String name;
   final int color;
+  final int icon;
   final bool kids;
   final bool delete;
-  _ProfileEdit(this.name, this.color, this.kids, {this.delete = false});
+  _ProfileEdit(this.name, this.color, this.kids, {this.icon = -1, this.delete = false});
 }
 
 class _ProfileDialog extends StatefulWidget {
@@ -239,6 +303,7 @@ class _ProfileDialog extends StatefulWidget {
 class _ProfileDialogState extends State<_ProfileDialog> {
   late final _name = TextEditingController(text: widget.profile?.name ?? '');
   late int color = widget.profile?.color ?? (AppState.I.profiles.length % avatarGradients.length);
+  late int icon = widget.profile?.icon ?? -1;
   late bool kids = widget.profile?.kids ?? false;
 
   @override
@@ -250,13 +315,13 @@ class _ProfileDialogState extends State<_ProfileDialog> {
   void _save() {
     final n = _name.text.trim();
     if (n.isEmpty) return;
-    Navigator.pop(context, _ProfileEdit(n, color, kids));
+    Navigator.pop(context, _ProfileEdit(n, color, kids, icon: icon));
   }
 
   @override
   Widget build(BuildContext context) {
     final p = widget.profile;
-    final preview = Profile(id: 'x', name: _name.text.isEmpty ? '?' : _name.text, color: color, kids: kids);
+    final preview = Profile(id: 'x', name: _name.text.isEmpty ? '?' : _name.text, color: color, icon: icon, kids: kids);
     return AlertDialog(
       title: Text(p == null ? 'Nouveau profil' : 'Modifier le profil'),
       content: SizedBox(
@@ -280,6 +345,15 @@ class _ProfileDialogState extends State<_ProfileDialog> {
                   decoration: const InputDecoration(labelText: 'Prénom', counterText: ''),
                 ),
               ),
+              const SizedBox(height: 4),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Profil enfant'),
+                subtitle: const Text('Les catégories adultes sont toujours masquées',
+                    style: TextStyle(fontSize: 12, color: C.muted)),
+                value: kids,
+                onChanged: (v) => setState(() => kids = v),
+              ),
               const SizedBox(height: 14),
               const Text('Couleur', style: TextStyle(color: C.muted)),
               const SizedBox(height: 8),
@@ -296,7 +370,8 @@ class _ProfileDialogState extends State<_ProfileDialog> {
                         width: 38,
                         height: 38,
                         decoration: BoxDecoration(
-                          gradient: LinearGradient(colors: avatarGradients[i]),
+                          gradient: LinearGradient(
+                              colors: avatarGradients[i], begin: Alignment.topLeft, end: Alignment.bottomRight),
                           border: Border.all(color: i == color ? Colors.white : Colors.transparent, width: 3),
                           borderRadius: BorderRadius.circular(20),
                         ),
@@ -304,14 +379,35 @@ class _ProfileDialogState extends State<_ProfileDialog> {
                     ),
                 ],
               ),
+              const SizedBox(height: 16),
+              const Text('Avatar', style: TextStyle(color: C.muted)),
               const SizedBox(height: 8),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Profil enfant'),
-                subtitle: const Text('Les catégories adultes sont toujours masquées',
-                    style: TextStyle(fontSize: 12, color: C.muted)),
-                value: kids,
-                onChanged: (v) => setState(() => kids = v),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (var i = -1; i < avatarIcons.length; i++)
+                    Focusable(
+                      onTap: () => setState(() => icon = i),
+                      radius: 12,
+                      focusScale: 1.12,
+                      child: Container(
+                        width: 42,
+                        height: 42,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: i == icon ? Colors.white.withValues(alpha: 0.16) : C.surface2,
+                          border: Border.all(color: i == icon ? Colors.white : Colors.transparent, width: 2),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: i < 0
+                            ? Text(
+                                _name.text.trim().isEmpty ? 'A' : _name.text.trim().characters.first.toUpperCase(),
+                                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800))
+                            : Icon(avatarIcons[i], size: 22),
+                      ),
+                    ),
+                ],
               ),
             ],
           ),
