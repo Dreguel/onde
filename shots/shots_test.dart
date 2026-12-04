@@ -181,7 +181,7 @@ void main() {
   testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'Téléphone saisons', (t) => _shot(t, phone, '10_saisons',
       SeriesDetailScreen(series: AppState.I.series.firstWhere((x) => x.id == 5002)), before: () async {
         await t.scrollUntilVisible(find.text('Saison 2'), 250, scrollable: find.byType(Scrollable).first);
-        await t.drag(find.byType(Scrollable).first, const Offset(0, -120));
+        await t.ensureVisible(find.text('Épisodes'));
         await t.pump(const Duration(milliseconds: 600));
       }));
   testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'Téléphone accueil', (t) => _shot(t, phone, '1_accueil', null));
