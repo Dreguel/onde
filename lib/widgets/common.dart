@@ -21,6 +21,17 @@ bool _isMenuKey(LogicalKeyboardKey k) =>
 /// Élément cliquable au doigt ET sélectionnable à la télécommande,
 /// avec effet de zoom + contour quand il a le focus.
 /// Si [onLongPress] est fourni : appui long (doigt), OK maintenu ou touche ☰ (télécommande).
+/// Sous ce widget, un élément qui prend le focus ne fait défiler que la liste qui le contient
+/// directement (pas la page autour).
+class NearestScrollOnly extends InheritedWidget {
+  const NearestScrollOnly({super.key, required super.child});
+
+  static bool of(BuildContext context) => context.getInheritedWidgetOfExactType<NearestScrollOnly>() != null;
+
+  @override
+  bool updateShouldNotify(NearestScrollOnly oldWidget) => false;
+}
+
 class Focusable extends StatefulWidget {
   final Widget child;
   final VoidCallback? onTap;
@@ -164,12 +175,16 @@ class _FocusableState extends State<Focusable> {
             final rapid = now.difference(Focusable._lastMove) < const Duration(milliseconds: 170);
             Focusable._lastMove = now;
             // Navigation rapide : on saute directement (comme Netflix) ; sinon petit glissement court
-            Scrollable.ensureVisible(
-              context,
-              alignment: widget.scrollAlignment,
-              duration: rapid ? Duration.zero : const Duration(milliseconds: 170),
-              curve: Curves.easeOutCubic,
-            );
+            final d = rapid ? Duration.zero : const Duration(milliseconds: 170);
+            final pos = NearestScrollOnly.of(context) ? Scrollable.maybeOf(context)?.position : null;
+            final ro = context.findRenderObject();
+            if (pos != null && ro != null) {
+              // Dans une ligne de l'accueil TV : seulement le défilement gauche/droite de la ligne
+              // (le haut/bas est géré par la page, qui cale la ligne entière avec son titre)
+              pos.ensureVisible(ro, alignment: widget.scrollAlignment, duration: d, curve: Curves.easeOutCubic);
+            } else {
+              Scrollable.ensureVisible(context, alignment: widget.scrollAlignment, duration: d, curve: Curves.easeOutCubic);
+            }
           }
           widget.onFocus?.call(f);
         },
