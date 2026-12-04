@@ -279,6 +279,10 @@ class NetImage extends StatelessWidget {
     // Opacité par modulation de couleur : bien moins coûteux qu'un widget Opacity
     final tint = opacity < 1 ? Color.fromRGBO(255, 255, 255, opacity) : null;
     final url = hiRes(this.url, cacheWidth);
+    final lite = AppState.I.lite;
+    // Mode léger : les affiches sont décodées un peu plus petites (toujours nettes à l'écran),
+    // ce qui laisse 2× plus d'images en mémoire → plus de « recalcul » quand on revient en arrière.
+    final cw = cacheWidth == null ? null : (lite && cacheWidth! < 800 ? (cacheWidth! * 0.8).round() : cacheWidth);
     final r = resolver;
     if (r != null && url.isNotEmpty) {
       return Image(
@@ -297,8 +301,12 @@ class NetImage extends StatelessWidget {
       alignment: alignment,
       color: tint,
       colorBlendMode: tint == null ? null : BlendMode.modulate,
-      memCacheWidth: cacheWidth,
-      fadeInDuration: const Duration(milliseconds: 250),
+      memCacheWidth: cw,
+      // Fondus courts (par défaut, l'ancienne image s'efface en 1 s : des dizaines d'animations
+      // en même temps quand on fait défiler) ; aucun fondu en mode léger.
+      fadeInDuration: lite ? Duration.zero : const Duration(milliseconds: 180),
+      fadeOutDuration: lite ? Duration.zero : const Duration(milliseconds: 120),
+      placeholderFadeInDuration: Duration.zero,
       placeholder: (_, __) => _placeholder(),
       errorWidget: (_, __, ___) => _placeholder(),
     );
@@ -680,6 +688,8 @@ class Rail extends StatelessWidget {
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             clipBehavior: Clip.none,
+            // Prépare quelques cartes d'avance : les images sont déjà prêtes quand on avance
+            cacheExtent: 640,
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
             itemCount: count,
             separatorBuilder: (_, __) => const SizedBox(width: 14),
