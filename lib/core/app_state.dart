@@ -743,6 +743,19 @@ class AppState extends ChangeNotifier {
     await _saveProgressMap(notify: notify);
   }
 
+  /// Épisode terminé : le suivant prend sa place dans « Continuer à regarder » (comme Netflix).
+  Future<void> setUpNext(String key, Map<String, dynamic> meta, int durSecs) async {
+    if (progress[key] != null) return;
+    progress[key] = {
+      ...meta,
+      'pos': 1,
+      'dur': durSecs > 60 ? durSecs : 2700,
+      'done': false,
+      'at': DateTime.now().millisecondsSinceEpoch + 1,
+    };
+    await _saveProgressMap(notify: false);
+  }
+
   Future<void> markWatched(String key, Map<String, dynamic> meta, bool watched) async {
     if (watched) {
       final old = progress[key] ?? {};

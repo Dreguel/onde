@@ -495,8 +495,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final pos = player.state.position;
     if (dur <= Duration.zero || pos <= Duration.zero) return;
     final key = item.key, meta = item.meta;
+    final next = _isEpisode && hasNext && pos.inMilliseconds / dur.inMilliseconds > 0.94 ? widget.playlist[index + 1] : null;
     // Différé : on ne doit pas rafraîchir d'autres écrans pendant la fermeture du lecteur
-    Future.microtask(() => AppState.I.saveProgress(key, pos, dur, meta, notify: notify));
+    Future.microtask(() async {
+      await AppState.I.saveProgress(key, pos, dur, meta, notify: next == null && notify);
+      // Épisode fini : le suivant apparaît dans « Continuer à regarder »
+      if (next != null) {
+        await AppState.I.setUpNext(next.key, next.meta, dur.inSeconds);
+        if (notify) AppState.I.touch();
+      }
+    });
   }
 
   // ---------- Navigation dans la playlist ----------
