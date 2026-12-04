@@ -250,11 +250,13 @@ class _ShellState extends State<Shell> {
                   icon: const Icon(Icons.search_rounded, size: 26),
                   onPressed: () => _push(const SearchScreen(), 'Recherche'),
                 ),
-                IconButton(
-                  tooltip: 'Apparence',
-                  icon: const Icon(Icons.palette_outlined, size: 24),
-                  onPressed: () => showLookPanel(context),
-                ),
+                // (très petits écrans : pas la place, l'apparence reste dans les réglages)
+                if (MediaQuery.sizeOf(context).width >= 360)
+                  IconButton(
+                    tooltip: 'Apparence',
+                    icon: const Icon(Icons.palette_outlined, size: 24),
+                    onPressed: () => showLookPanel(context),
+                  ),
                 IconButton(
                   tooltip: 'Changer de profil',
                   onPressed: s.askProfile,

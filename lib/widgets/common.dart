@@ -280,15 +280,15 @@ class NetImage extends StatelessWidget {
 
   static final _tmdb = RegExp(r'(image\.tmdb\.org/t/p/)(w\d+|original)/');
 
-  /// Beaucoup de serveurs donnent des images TMDB en petite taille (w185, w300…) :
-  /// pour les grandes bannières, on demande la version HD de la même image.
+  static const _tmdbSizes = [185, 342, 500, 780, 1280];
+
+  /// Images TMDB : on demande la taille juste nécessaire. Beaucoup de serveurs donnent l'image
+  /// « original » (2000 px, 1 Mo) même pour une petite affiche : bien plus lent à télécharger
+  /// et à décoder. Et à l'inverse, les petites versions sont agrandies pour les grandes bannières.
   static String hiRes(String url, int? cacheWidth) {
-    if (cacheWidth == null || cacheWidth < 300 || !url.contains('image.tmdb.org')) return url;
-    return url.replaceFirstMapped(_tmdb, (m) {
-      final cur = m[2] == 'original' ? 99999 : int.tryParse(m[2]!.substring(1)) ?? 0;
-      final want = cacheWidth >= 800 ? 1280 : 500;
-      return cur >= want ? m[0]! : '${m[1]}w$want/';
-    });
+    if (cacheWidth == null || !url.contains('image.tmdb.org')) return url;
+    final want = _tmdbSizes.firstWhere((w) => w >= cacheWidth, orElse: () => 1280);
+    return url.replaceFirstMapped(_tmdb, (m) => '${m[1]}w$want/');
   }
 
   @override
@@ -319,6 +319,9 @@ class NetImage extends StatelessWidget {
       color: tint,
       colorBlendMode: tint == null ? null : BlendMode.modulate,
       memCacheWidth: cw,
+      // Les affiches et logos sont gardés sur le disque déjà réduits : au prochain passage,
+      // un petit fichier à lire au lieu de l'image d'origine (souvent énorme) à redécoder
+      maxWidthDiskCache: cw != null && cw <= 500 ? cw : null,
       // Fondus courts (par défaut, l'ancienne image s'efface en 1 s : des dizaines d'animations
       // en même temps quand on fait défiler) ; aucun fondu en mode léger.
       fadeInDuration: lite ? Duration.zero : const Duration(milliseconds: 180),
