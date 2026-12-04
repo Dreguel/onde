@@ -58,7 +58,7 @@ void main() {
   // Chaque test repart du même catalogue (les tests peuvent modifier favoris / progression)
   setUp(setupCatalog);
 
-  test('catégorie Sport : tri FR → PT → UK → ES → autres, Canal+ incluse', () {
+  test('catégorie Sport : paquets par pays FR → PT → UK → ES → autres, Canal+ incluse', () {
     var id = 0;
     LiveChannel ch(String name, String cat) =>
         LiveChannel(id: ++id, name: name, logo: '', categoryId: cat, epgId: '', num: id, hasArchive: false, archiveDays: 0);
@@ -86,20 +86,25 @@ void main() {
       ch('Benfica TV', 'sp'),
       ch('TNT Sports 1', 'sp'),
       ch("La Chaîne L'Équipe", 'g'),
+      ch('beIN Sports 1', 'sp'),
+      ch('##### FR SPORTS #####', 'sp'),
+      ch('FR | Chasse et Pêche', 'sp'),
+      ch('Golden Retriever TV', 'sp'),
     ];
-    final names = sortSports(list, cats).map((c) => c.name).toList();
-    expect(names, [
-      'FR | CANAL+ FHD',
-      'RMC Sport 1',
-      'Canal+ Sport 360',
-      "La Chaîne L'Équipe",
-      'SPORT TV 1 HD',
-      'Benfica TV',
-      'Sky Sports Main Event',
-      'TNT Sports 1',
-      'Movistar LaLiga',
-      'DE: Sky Sport Bundesliga 1',
-      'beIN Sports 1 HD',
+    final packs = sportPacks(list, cats);
+    final got = [for (final p in packs) '${p.country} · ${p.title} : ${p.channels.map((c) => c.name).join(', ')}'];
+    expect(got, [
+      'France · Canal+ : FR | CANAL+ FHD, Canal+ Sport 360',
+      'France · beIN Sports : beIN Sports 1',
+      'France · RMC Sport : RMC Sport 1',
+      "France · L'Équipe : La Chaîne L'Équipe",
+      'Portugal · Sport TV : SPORT TV 1 HD',
+      'Portugal · Chaînes des clubs : Benfica TV',
+      'Royaume-Uni · Sky Sports : Sky Sports Main Event',
+      'Royaume-Uni · TNT Sports : TNT Sports 1',
+      'Espagne · Movistar Plus+ : Movistar LaLiga',
+      'Autres pays · beIN Sports : beIN Sports 1 HD',
+      'Autres pays · Sky Sport : DE: Sky Sport Bundesliga 1',
     ]);
     expect(isCanalPlus('|FR| Canal Plus ᴴᴰ'), isTrue);
     expect(isCanalPlus('CANAL+ SÉRIES'), isFalse);
