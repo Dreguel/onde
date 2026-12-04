@@ -322,96 +322,115 @@ class _ProfileDialogState extends State<_ProfileDialog> {
   Widget build(BuildContext context) {
     final p = widget.profile;
     final preview = Profile(id: 'x', name: _name.text.isEmpty ? '?' : _name.text, color: color, icon: icon, kids: kids);
+    final wide = isWide(context);
+    final sw = wide ? 34.0 : 38.0; // taille des pastilles
+    final identity = <Widget>[
+      Center(child: ProfileAvatar(profile: preview, size: wide ? 96 : 72)),
+      const SizedBox(height: 16),
+      TvTextField(
+        child: TextField(
+          controller: _name,
+          autofocus: p == null,
+          maxLength: 20,
+          textCapitalization: TextCapitalization.words,
+          textInputAction: TextInputAction.done,
+          onChanged: (_) => setState(() {}),
+          onSubmitted: (_) => _save(),
+          decoration: const InputDecoration(labelText: 'Prénom', counterText: ''),
+        ),
+      ),
+      const SizedBox(height: 4),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Profil enfant'),
+        subtitle: const Text('Les catégories adultes sont toujours masquées', style: TextStyle(fontSize: 12, color: C.muted)),
+        value: kids,
+        onChanged: (v) => setState(() => kids = v),
+      ),
+    ];
+    final looks = <Widget>[
+      const Text('Couleur', style: TextStyle(color: C.muted)),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 9,
+        runSpacing: 9,
+        children: [
+          for (var i = 0; i < avatarGradients.length; i++)
+            Focusable(
+              onTap: () => setState(() => color = i),
+              radius: sw / 2,
+              focusScale: 1.12,
+              child: Container(
+                width: sw,
+                height: sw,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(colors: avatarGradients[i], begin: Alignment.topLeft, end: Alignment.bottomRight),
+                  border: Border.all(color: i == color ? Colors.white : Colors.transparent, width: 3),
+                  borderRadius: BorderRadius.circular(sw / 2),
+                ),
+              ),
+            ),
+        ],
+      ),
+      const SizedBox(height: 16),
+      const Text('Avatar', style: TextStyle(color: C.muted)),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (var i = -1; i < avatarIcons.length; i++)
+            Focusable(
+              onTap: () => setState(() => icon = i),
+              radius: 12,
+              focusScale: 1.12,
+              child: Container(
+                width: sw + 4,
+                height: sw + 4,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: i == icon ? Colors.white.withValues(alpha: 0.16) : C.surface2,
+                  border: Border.all(color: i == icon ? Colors.white : Colors.transparent, width: 2),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: i < 0
+                    ? Text(_name.text.trim().isEmpty ? 'A' : _name.text.trim().characters.first.toUpperCase(),
+                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800))
+                    : Icon(avatarIcons[i], size: 21),
+              ),
+            ),
+        ],
+      ),
+    ];
     return AlertDialog(
       title: Text(p == null ? 'Nouveau profil' : 'Modifier le profil'),
       content: SizedBox(
-        width: 420,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(child: ProfileAvatar(profile: preview, size: 72)),
-              const SizedBox(height: 16),
-              TvTextField(
-                child: TextField(
-                  controller: _name,
-                  autofocus: p == null,
-                  maxLength: 20,
-                  textCapitalization: TextCapitalization.words,
-                  textInputAction: TextInputAction.done,
-                  onChanged: (_) => setState(() {}),
-                  onSubmitted: (_) => _save(),
-                  decoration: const InputDecoration(labelText: 'Prénom', counterText: ''),
+        // TV / tablette : identité à gauche, couleurs et avatars à droite (tout visible sans défiler)
+        width: wide ? 880 : 420,
+        child: wide
+            ? Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: 260,
+                    child: Column(mainAxisSize: MainAxisSize.min, children: identity),
+                  ),
+                  const SizedBox(width: 32),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      child: Column(
+                          mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: looks),
+                    ),
+                  ),
+                ],
+              )
+            : SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [...identity, const SizedBox(height: 14), ...looks],
                 ),
               ),
-              const SizedBox(height: 4),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Profil enfant'),
-                subtitle: const Text('Les catégories adultes sont toujours masquées',
-                    style: TextStyle(fontSize: 12, color: C.muted)),
-                value: kids,
-                onChanged: (v) => setState(() => kids = v),
-              ),
-              const SizedBox(height: 14),
-              const Text('Couleur', style: TextStyle(color: C.muted)),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                children: [
-                  for (var i = 0; i < avatarGradients.length; i++)
-                    Focusable(
-                      onTap: () => setState(() => color = i),
-                      radius: 20,
-                      focusScale: 1.12,
-                      child: Container(
-                        width: 38,
-                        height: 38,
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                              colors: avatarGradients[i], begin: Alignment.topLeft, end: Alignment.bottomRight),
-                          border: Border.all(color: i == color ? Colors.white : Colors.transparent, width: 3),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              const Text('Avatar', style: TextStyle(color: C.muted)),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (var i = -1; i < avatarIcons.length; i++)
-                    Focusable(
-                      onTap: () => setState(() => icon = i),
-                      radius: 12,
-                      focusScale: 1.12,
-                      child: Container(
-                        width: 42,
-                        height: 42,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: i == icon ? Colors.white.withValues(alpha: 0.16) : C.surface2,
-                          border: Border.all(color: i == icon ? Colors.white : Colors.transparent, width: 2),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: i < 0
-                            ? Text(
-                                _name.text.trim().isEmpty ? 'A' : _name.text.trim().characters.first.toUpperCase(),
-                                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800))
-                            : Icon(avatarIcons[i], size: 22),
-                      ),
-                    ),
-                ],
-              ),
-            ],
-          ),
-        ),
       ),
       actions: [
         if (p != null && AppState.I.profiles.length > 1)

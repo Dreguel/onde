@@ -100,8 +100,13 @@ class _TvScaler extends StatelessWidget {
     final mq = MediaQuery.of(context);
     final size = mq.size;
     final tv = size.width >= 1400 && size.width >= size.height * 1.4;
-    // + taille de l'interface choisie dans les réglages (petite / normale / grande)
-    final scale = (tv ? size.width / 1280 : 1.0) * AppState.I.uiScale;
+    final base = tv ? size.width / 1280 : 1.0;
+    // + taille de l'interface choisie dans les réglages (petite / normale / grande),
+    // sans jamais faire basculer la disposition (TV/tablette ↔ téléphone)
+    var scale = base * AppState.I.uiScale;
+    final wideBase = size.width / base >= 900;
+    if (wideBase && size.width / scale < 900) scale = size.width / 900;
+    if (!wideBase && size.width / scale >= 900) scale = size.width / 899;
     if ((scale - 1).abs() < 0.001) return child;
     final logical = Size(size.width / scale, size.height / scale);
     return FittedBox(

@@ -322,7 +322,10 @@ class _LiveScreenState extends State<LiveScreen> {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 2),
-              child: Text('${list.length} chaîne${list.length > 1 ? 's' : ''}  ·  appui long = favori',
+              child: Text(
+                  packs != null && packs.isNotEmpty
+                      ? '${packs.length} paquet${packs.length > 1 ? 's' : ''} de chaînes'
+                      : '${list.length} chaîne${list.length > 1 ? 's' : ''}  ·  appui long = favori',
                   style: const TextStyle(color: C.muted, fontSize: 12)),
             ),
             Expanded(child: shown),
