@@ -55,7 +55,7 @@ class FakeApi extends XtreamApi {
         director: 'Une Réalisatrice',
         releaseDate: '2001-12-19',
         duration: '03:48:00',
-        backdrop: '',
+        backdrop: 'test://backdrop/${id % 6}',
         poster: '',
         rating: 8.8,
         trailer: '',

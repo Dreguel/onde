@@ -344,6 +344,9 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
   @override
   void initState() {
     super.initState();
+    // Fiche déjà chargée (on s'est arrêté sur le film à l'accueil) : affichage immédiat
+    info = AppState.I.cachedMovieInfo(widget.movie.id);
+    if (info != null) loading = false;
     _load();
   }
 
@@ -354,12 +357,11 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
   }
 
   Future<void> _load() async {
-    try {
-      final i = await AppState.I.api!.movieInfo(widget.movie.id);
-      AppState.I.rememberArt(widget.movie.id, i.backdrop);
-      if (mounted) setState(() => info = i);
-    } catch (_) {}
-    if (mounted) setState(() => loading = false);
+    if (info == null) {
+      final i = await AppState.I.movieInfoCached(widget.movie.id);
+      if (mounted && i != null) setState(() => info = i);
+      if (mounted) setState(() => loading = false);
+    }
     _startTrailer();
   }
 
@@ -451,6 +453,17 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                           label: 'Ma liste',
                           onTap: () => s.toggleFav(key),
                         ),
+                        if (trailersSupported && ((i?.trailer ?? '').isNotEmpty || Tmdb.available))
+                          _ActionIcon(
+                            icon: Icons.smart_display_rounded,
+                            label: 'Bande-annonce',
+                            onTap: () => openTrailer(
+                              context,
+                              m.name,
+                              () => trailer != null ? Future.value(trailer) : movieTrailer(m, info),
+                              (t) => showToast(context, t, icon: Icons.smart_display_rounded),
+                            ),
+                          ),
                         if (trailer != null)
                           _ActionIcon(
                             icon: sound ? Icons.volume_up_rounded : Icons.volume_off_rounded,
@@ -701,6 +714,16 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                                 label: 'Ma liste',
                                 onTap: () => st.toggleFav(key),
                               ),
+                              if (trailersSupported && ((i?.trailer ?? '').isNotEmpty || Tmdb.available))
+                                _ActionIcon(
+                                  icon: Icons.smart_display_rounded,
+                                  label: 'Bande-annonce',
+                                  onTap: () => openTrailer(context, s.name, () async {
+                                    if (trailer != null) return trailer;
+                                    final tmdb = Tmdb.available ? await Segments.tmdbFor(s, infoTmdb: i?.tmdb ?? 0) : null;
+                                    return seriesTrailer(tmdb ?? 0, i?.trailer ?? '');
+                                  }, (t) => showToast(context, t, icon: Icons.smart_display_rounded)),
+                                ),
                               if (trailer != null)
                                 _ActionIcon(
                                   icon: sound ? Icons.volume_up_rounded : Icons.volume_off_rounded,

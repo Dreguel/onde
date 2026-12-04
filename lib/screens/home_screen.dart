@@ -28,6 +28,7 @@ class _HomeScreenState extends State<HomeScreen> {
   List<Object> heroes = [];
   final _spot = ValueNotifier<_Spot?>(null);
   Timer? _spotTimer;
+  int? _focusedMovie; // film sous le focus (fiche demandée en fond)
 
   // TV : ↑/↓ passent d'une ligne à l'autre en revenant sur la dernière vignette visitée (comme Netflix)
   final Map<String, FocusNode> _railNodes = {};
@@ -258,10 +259,35 @@ class _HomeScreenState extends State<HomeScreen> {
         ValueChanged<bool>? spotOn(_Spot Function() make) => wide
             ? (f) {
                 if (!f) return;
+                _focusedMovie = null;
                 _spotTimer?.cancel();
                 _spotTimer = Timer(const Duration(milliseconds: 220), () {
                   if (mounted) _spot.value = make();
                 });
+              }
+            : null;
+
+        // Films : la liste du serveur n'a que l'affiche. Quand on s'arrête sur un film, on va
+        // chercher sa fiche (une seule fois, gardée en mémoire) pour afficher son image paysage.
+        ValueChanged<bool>? movieSpot(Movie m) => wide
+            ? (f) {
+                if (!f) return;
+                _spotTimer?.cancel();
+                _spotTimer = Timer(const Duration(milliseconds: 220), () async {
+                  if (!mounted) return;
+                  if (AppState.I.cachedMovieInfo(m.id) == null && !AppState.I.movieArt.containsKey(m.id)) {
+                    // On attend un court instant la fiche, pour éviter l'affiche puis la bannière
+                    final req = AppState.I.movieInfoCached(m.id);
+                    await req.timeout(const Duration(milliseconds: 600), onTimeout: () => null);
+                    if (!mounted || _focusedMovie != m.id) return;
+                    _spot.value = _Spot.movie(m);
+                    await req;
+                    if (mounted && _focusedMovie == m.id) _spot.value = _Spot.movie(m);
+                    return;
+                  }
+                  _spot.value = _Spot.movie(m);
+                });
+                _focusedMovie = m.id;
               }
             : null;
 
@@ -277,7 +303,7 @@ class _HomeScreenState extends State<HomeScreen> {
               tag: movieTag(m),
               onTap: () => Menus.openMovie(context, m),
               onLongPress: () => Menus.movie(context, m),
-              onFocus: spotOn(() => _Spot.movie(m)),
+              onFocus: movieSpot(m),
             );
         Widget seriesPoster(Series x, {bool autofocus = false}) => PosterCard(
               width: pw,
@@ -487,13 +513,26 @@ class _Spot {
     this.progress,
   });
 
-  factory _Spot.movie(Movie m) => _Spot(
-        kicker: 'FILM',
-        title: m.name,
-        image: m.poster,
-        meta: [if (m.rating > 0) '★ ${m.rating.toStringAsFixed(1)}', if (AppState.I.isWatched('movie:${m.id}')) '✓ Vu']
-            .join('   '),
-      );
+  factory _Spot.movie(Movie m) {
+    // Image paysage du film (comme les séries) dès qu'on la connaît, sinon l'affiche
+    final info = AppState.I.cachedMovieInfo(m.id);
+    final art = (info?.backdrop.isNotEmpty ?? false) ? info!.backdrop : (AppState.I.movieArt[m.id] ?? '');
+    final date = info?.releaseDate ?? '';
+    final rating = (info?.rating ?? 0) > 0 ? info!.rating : m.rating;
+    return _Spot(
+      kicker: 'FILM',
+      title: m.name,
+      image: art.isNotEmpty ? art : m.poster,
+      landscape: art.isNotEmpty,
+      meta: [
+        if (rating > 0) '★ ${rating.toStringAsFixed(1)}',
+        if (date.length >= 4) date.substring(0, 4),
+        if ((info?.genre ?? '').isNotEmpty) info!.genre,
+        if (AppState.I.isWatched('movie:${m.id}')) '✓ Vu',
+      ].join('   ·   '),
+      plot: info?.plot ?? '',
+    );
+  }
 
   factory _Spot.series(Series x) => _Spot(
         kicker: 'SÉRIE',

@@ -312,23 +312,30 @@ class NetImage extends StatelessWidget {
       );
     }
     if (url.isEmpty || offline) return opacity < 1 ? const SizedBox.shrink() : _placeholder();
+    return _net(url.contains(' ') ? url.replaceAll(' ', '%20') : url, cw, tint, lite, retry: url != this.url);
+  }
+
+  // Les images passent avec le même « navigateur » que l'appli : certains serveurs d'images
+  // refusent les requêtes sans identification (affiches qui ne s'affichaient jamais).
+  static Map<String, String> get _headers => {'User-Agent': AppState.I.userAgent};
+
+  Widget _net(String url, int? cw, Color? tint, bool lite, {required bool retry}) {
     return CachedNetworkImage(
       imageUrl: url,
+      httpHeaders: _headers,
       fit: fit,
       alignment: alignment,
       color: tint,
       colorBlendMode: tint == null ? null : BlendMode.modulate,
       memCacheWidth: cw,
-      // Les affiches et logos sont gardés sur le disque déjà réduits : au prochain passage,
-      // un petit fichier à lire au lieu de l'image d'origine (souvent énorme) à redécoder
-      maxWidthDiskCache: cw != null && cw <= 500 ? cw : null,
       // Fondus courts (par défaut, l'ancienne image s'efface en 1 s : des dizaines d'animations
       // en même temps quand on fait défiler) ; aucun fondu en mode léger.
       fadeInDuration: lite ? Duration.zero : const Duration(milliseconds: 180),
       fadeOutDuration: lite ? Duration.zero : const Duration(milliseconds: 120),
       placeholderFadeInDuration: Duration.zero,
       placeholder: (_, __) => _placeholder(),
-      errorWidget: (_, __, ___) => _placeholder(),
+      // Taille TMDB introuvable : on retente avec l'adresse d'origine
+      errorWidget: (_, __, ___) => retry ? _net(this.url.replaceAll(' ', '%20'), cw, tint, lite, retry: false) : _placeholder(),
     );
   }
 }
