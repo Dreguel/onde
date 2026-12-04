@@ -11,6 +11,7 @@ import '../core/app_state.dart';
 import '../core/native.dart';
 import '../core/tmdb.dart';
 import '../core/models.dart';
+import 'trailer_native.dart';
 
 final _ytId = RegExp(r'(?:v=|youtu\.be/|embed/|shorts/)([A-Za-z0-9_-]{11})');
 
@@ -197,7 +198,8 @@ Future<void> openTrailer(BuildContext context, String title, Future<String?> Fun
     opaque: true,
     transitionDuration: Duration.zero,
     reverseTransitionDuration: Duration.zero,
-    pageBuilder: (_, __, ___) => TrailerScreen(videoId: id, title: title),
+    // Lecteur de l'appli (fluide) ; la page YouTube ne sert que de secours
+    pageBuilder: (_, __, ___) => TrailerPlayerScreen(videoId: id, title: title),
   ));
 }
 

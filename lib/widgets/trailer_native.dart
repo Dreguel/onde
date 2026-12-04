@@ -1,0 +1,287 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:media_kit/media_kit.dart';
+import 'package:media_kit_video/media_kit_video.dart';
+import 'package:youtube_explode_dart/youtube_explode_dart.dart' hide Video;
+
+import '../core/app_state.dart';
+import '../core/native.dart';
+import 'trailer.dart';
+
+/// Flux vidéo d'une bande-annonce, lu par le vrai lecteur de l'appli (décodage matériel) :
+/// bien plus fluide que la page YouTube, qui saccade sur les petites box.
+class TrailerSource {
+  final String video;
+  final String? audio; // piste audio séparée (YouTube sépare image et son en HD)
+  final String? userAgent;
+  const TrailerSource(this.video, {this.audio, this.userAgent});
+}
+
+const _iosUa = 'com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)';
+
+Future<TrailerSource?> resolveTrailer(String id) async {
+  final yt = YoutubeExplode();
+  try {
+    // 720p sur les petites box (moins à décoder), 1080p ailleurs. H.264 uniquement :
+    // c'est le format que toutes les puces décodent en matériel.
+    final maxH = AppState.I.lite ? 720 : 1080;
+    final m = await yt.videos.streams
+        .getManifest(id, ytClients: [YoutubeApiClient.androidVr, YoutubeApiClient.ios])
+        .timeout(const Duration(seconds: 12));
+    final vids = m.videoOnly
+        .where((s) =>
+            s.container == StreamContainer.mp4 && s.videoCodec.startsWith('avc') && s.videoResolution.height <= maxH)
+        .toList()
+      ..sort((a, b) => b.videoResolution.height.compareTo(a.videoResolution.height));
+    final auds = m.audioOnly.where((s) => s.container == StreamContainer.mp4).toList()
+      ..sort((a, b) => b.bitrate.compareTo(a.bitrate));
+    if (vids.isNotEmpty && auds.isNotEmpty) {
+      return TrailerSource(vids.first.url.toString(), audio: auds.first.url.toString());
+    }
+    final hls = m.hls
+        .whereType<HlsMuxedStreamInfo>()
+        .where((s) => s.videoResolution.height <= maxH && s.videoCodec.startsWith('avc'))
+        .toList()
+      ..sort((a, b) => b.videoResolution.height.compareTo(a.videoResolution.height));
+    if (hls.isNotEmpty) return TrailerSource(hls.first.url.toString(), userAgent: _iosUa);
+    final mux = m.muxed.toList()..sort((a, b) => b.videoResolution.height.compareTo(a.videoResolution.height));
+    if (mux.isNotEmpty) return TrailerSource(mux.first.url.toString());
+    return null;
+  } catch (_) {
+    return null;
+  } finally {
+    yt.close();
+  }
+}
+
+class TrailerPlayerScreen extends StatefulWidget {
+  final String videoId;
+  final String title;
+  const TrailerPlayerScreen({super.key, required this.videoId, required this.title});
+
+  @override
+  State<TrailerPlayerScreen> createState() => _TrailerPlayerScreenState();
+}
+
+class _TrailerPlayerScreenState extends State<TrailerPlayerScreen> {
+  Player? player;
+  VideoController? controller;
+  final _focus = FocusNode(debugLabel: 'bande-annonce');
+  final _subs = <StreamSubscription>[];
+  bool playing = false, paused = false, showInfo = true, _fallen = false;
+  Duration pos = Duration.zero, dur = Duration.zero;
+  Timer? _infoTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _start();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _focus.requestFocus());
+  }
+
+  Future<void> _start() async {
+    final src = await resolveTrailer(widget.videoId);
+    if (!mounted) return;
+    if (src == null) return _fallback();
+    final p = Player(configuration: const PlayerConfiguration(title: 'UTOPIA', bufferSize: 32 * 1024 * 1024));
+    final c = VideoController(p, configuration: VideoControllerConfiguration(enableHardwareAcceleration: AppState.I.hwDecode));
+    setState(() {
+      player = p;
+      controller = c;
+    });
+    _subs.add(p.stream.playing.listen((v) {
+      if (!mounted) return;
+      setState(() {
+        if (v) playing = true;
+        paused = !v && playing;
+        if (paused) showInfo = true;
+      });
+      if (v) _hideInfoSoon();
+    }));
+    _subs.add(p.stream.position.listen((v) {
+      if (mounted) setState(() => pos = v);
+    }));
+    _subs.add(p.stream.duration.listen((v) {
+      if (mounted) setState(() => dur = v);
+    }));
+    _subs.add(p.stream.completed.listen((done) {
+      if (done && mounted) Navigator.of(context).maybePop();
+    }));
+    _subs.add(p.stream.error.listen((_) {
+      if (mounted && !playing) _fallback();
+    }));
+    try {
+      if (src.userAgent != null) await (p.platform as dynamic).setProperty('user-agent', src.userAgent!);
+    } catch (_) {}
+    await p.open(Media(src.video), play: src.audio == null);
+    if (src.audio != null) {
+      await p.setAudioTrack(AudioTrack.uri(src.audio!));
+      await p.play();
+    }
+    // Rien au bout de 15 s : on passe au lecteur YouTube
+    Timer(const Duration(seconds: 15), () {
+      if (mounted && !playing) _fallback();
+    });
+  }
+
+  /// Flux introuvable (YouTube a changé quelque chose…) : la page YouTube prend le relais.
+  void _fallback() {
+    if (_fallen || !mounted) return;
+    _fallen = true;
+    Navigator.of(context).pushReplacement(PageRouteBuilder(
+      transitionDuration: Duration.zero,
+      reverseTransitionDuration: Duration.zero,
+      pageBuilder: (_, __, ___) => TrailerScreen(videoId: widget.videoId, title: widget.title),
+    ));
+  }
+
+  void _hideInfoSoon() {
+    _infoTimer?.cancel();
+    _infoTimer = Timer(const Duration(seconds: 3), () {
+      if (mounted && !paused) setState(() => showInfo = false);
+    });
+  }
+
+  void _seek(int s) {
+    final p = player;
+    if (p == null) return;
+    var t = p.state.position + Duration(seconds: s);
+    if (t < Duration.zero) t = Duration.zero;
+    p.seek(t);
+    setState(() => showInfo = true);
+    _hideInfoSoon();
+  }
+
+  @override
+  void dispose() {
+    _infoTimer?.cancel();
+    for (final s in _subs) {
+      s.cancel();
+    }
+    player?.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  KeyEventResult _onKey(FocusNode n, KeyEvent e) {
+    if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
+    final k = e.logicalKey;
+    if (k == LogicalKeyboardKey.select ||
+        k == LogicalKeyboardKey.enter ||
+        k == LogicalKeyboardKey.space ||
+        k == LogicalKeyboardKey.mediaPlayPause ||
+        k == LogicalKeyboardKey.gameButtonA) {
+      if (e is KeyDownEvent) player?.playOrPause();
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.mediaRewind) {
+      _seek(-10);
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.arrowRight || k == LogicalKeyboardKey.mediaFastForward) {
+      _seek(10);
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.arrowDown) {
+      setState(() => showInfo = true);
+      _hideInfoSoon();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = controller;
+    final frac = dur.inMilliseconds > 0 ? (pos.inMilliseconds / dur.inMilliseconds).clamp(0.0, 1.0) : 0.0;
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: Focus(
+        focusNode: _focus,
+        autofocus: true,
+        onKeyEvent: _onKey,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            player?.playOrPause();
+            setState(() => showInfo = true);
+          },
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (c != null) Video(controller: c, controls: NoVideoControls, fill: Colors.black),
+              if (!playing) const Center(child: CircularProgressIndicator()),
+              IgnorePointer(
+                child: AnimatedOpacity(
+                  opacity: showInfo ? 1 : 0,
+                  duration: const Duration(milliseconds: 250),
+                  child: Stack(
+                    children: [
+                      Align(
+                        alignment: Alignment.topLeft,
+                        child: SafeArea(
+                          child: Container(
+                            margin: const EdgeInsets.all(24),
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                            decoration:
+                                BoxDecoration(color: const Color(0xB3000000), borderRadius: BorderRadius.circular(12)),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('BANDE-ANNONCE',
+                                    style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: 1.5,
+                                        color: Colors.white.withValues(alpha: 0.7))),
+                                const SizedBox(height: 2),
+                                Text(widget.title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                                const SizedBox(height: 4),
+                                Text(paused ? 'En pause · OK pour reprendre' : 'OK : pause   ←/→ : 10 s   Retour : quitter',
+                                    style: const TextStyle(fontSize: 12.5, color: Colors.white70)),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (playing)
+                        Align(
+                          alignment: Alignment.bottomCenter,
+                          child: SafeArea(
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(40, 0, 40, 28),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(2),
+                                child: LinearProgressIndicator(
+                                    value: frac, minHeight: 4, backgroundColor: Colors.white24, color: Colors.white),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              if (!Native.isTv)
+                SafeArea(
+                  child: Align(
+                    alignment: Alignment.topRight,
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: IconButton(
+                        onPressed: () => Navigator.of(context).maybePop(),
+                        icon: const Icon(Icons.close_rounded, size: 28),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
