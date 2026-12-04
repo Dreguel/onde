@@ -126,8 +126,15 @@ def patch_android():
     # Bannières Android TV
     drawable = os.path.join(main, "res", "drawable")
     os.makedirs(drawable, exist_ok=True)
-    Image.open(BANNER).convert("RGBA").resize((320, 180), Image.LANCZOS).save(os.path.join(drawable, "banner.png"))
-    Image.open(ALT_BANNER).convert("RGBA").resize((320, 180), Image.LANCZOS).save(os.path.join(drawable, "banner_alt.png"))
+    # Une bannière par densité (Fire TV / Android TV prennent la plus nette, sinon ils affichent
+    # l'icône carrée au milieu d'une tuile grise)
+    banner_sizes = {"": (320, 180), "-mdpi": (160, 90), "-hdpi": (240, 135), "-xhdpi": (320, 180),
+                    "-xxhdpi": (480, 270), "-xxxhdpi": (640, 360)}
+    for suffix, size in banner_sizes.items():
+        d = os.path.join(main, "res", "drawable" + suffix)
+        os.makedirs(d, exist_ok=True)
+        Image.open(BANNER).convert("RGB").resize(size, Image.LANCZOS).save(os.path.join(d, "banner.png"))
+        Image.open(ALT_BANNER).convert("RGB").resize(size, Image.LANCZOS).save(os.path.join(d, "banner_alt.png"))
 
     # Icônes (normale + alternative)
     sizes = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
