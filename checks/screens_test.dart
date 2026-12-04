@@ -138,7 +138,7 @@ void main() {
       testWidgets('série à 20 saisons : bouton + liste', (tester) async {
         await setDevice(tester, d);
         await pumpScreen(tester, SeriesDetailScreen(series: AppState.I.series.firstWhere((x) => x.id == 5003)));
-        final btn = find.text('sur 20');
+        final btn = find.byIcon(Icons.expand_more_rounded);
         await tester.scrollUntilVisible(btn, 250, scrollable: find.byType(Scrollable).first);
         await settle(tester, 2);
         await tester.tap(btn);
