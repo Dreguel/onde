@@ -1114,7 +1114,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         final c = CastController.I;
         final connecting = c.status == CastStatus.connecting || (c.status == CastStatus.playing && c.playerState.isEmpty);
         return Container(
-          color: const Color(0xF208080E),
+          color: C.bg.withAlpha(0xF2),
           alignment: Alignment.center,
           padding: const EdgeInsets.all(24),
           child: SingleChildScrollView(

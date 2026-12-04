@@ -234,7 +234,7 @@ class _LiveScreenState extends State<LiveScreen> {
               SizedBox(
                 width: 200,
                 child: Container(
-                  color: const Color(0xFF101016),
+                  color: C.panel,
                   child: FocusTraversalGroup(
                     child: ListView.builder(
                       padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 10),
@@ -386,7 +386,7 @@ class _InfoPanelState extends State<_InfoPanel> {
   Widget build(BuildContext context) {
     final c = widget.channel.value;
     return Container(
-      color: const Color(0xFF101016),
+      color: C.panel,
       padding: const EdgeInsets.fromLTRB(16, 24, 16, 16),
       child: c == null
           ? const EmptyState(Icons.tv_rounded, 'Sélectionne une chaîne pour voir le programme.')
@@ -486,8 +486,8 @@ class _PackRow extends StatelessWidget {
         autofocus: autofocus,
         onTap: onTap,
         child: Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(colors: [Color(0xFF181824), Color(0xFF111119)]),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(colors: [C.rowA, C.rowB]),
           ),
           padding: const EdgeInsets.fromLTRB(8, 8, 14, 8),
           child: Row(
@@ -495,8 +495,8 @@ class _PackRow extends StatelessWidget {
               Container(
                 width: 96,
                 decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFF2A2A3D), Color(0xFF1B1B28)],
+                  gradient: LinearGradient(
+                    colors: [C.tileA, C.tileB],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   ),
@@ -562,8 +562,8 @@ class _ChannelRow extends StatelessWidget {
         onTap: onTap,
         onLongPress: onLongPress,
         child: Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(colors: [Color(0xFF181824), Color(0xFF111119)]),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(colors: [C.rowA, C.rowB]),
           ),
           padding: const EdgeInsets.fromLTRB(8, 8, 14, 8),
           child: Row(
@@ -571,8 +571,8 @@ class _ChannelRow extends StatelessWidget {
               Container(
                 width: 96,
                 decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFF2A2A3D), Color(0xFF1B1B28)],
+                  gradient: LinearGradient(
+                    colors: [C.tileA, C.tileB],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   ),

@@ -13,6 +13,14 @@ class C {
 
   static int _bgStyle = 0;
 
+  // Nuances dérivées du fond choisi (panneaux, lignes de chaînes…)
+  static Color get panel => Color.lerp(bg, surface, 0.55)!;
+  static Color get navBg => Color.lerp(bg, surface, 0.25)!;
+  static Color get rowA => Color.lerp(surface, surface2, 0.4)!;
+  static Color get rowB => Color.lerp(bg, surface, 0.6)!;
+  static Color get tileA => Color.lerp(surface2, Colors.white, 0.07)!;
+  static Color get tileB => Color.lerp(surface, surface2, 0.6)!;
+
   static void applyTheme(int i) {
     final t = appThemes[i.clamp(0, appThemes.length - 1)];
     accent = t.a;
@@ -63,6 +71,13 @@ const appBackgrounds = [
   AppBackground('Bleu nuit', Color(0xFF060B18), Color(0xFF111A2C), Color(0xFF1A2439)),
   AppBackground('Ardoise', Color(0xFF0D0F13), Color(0xFF1A1D23), Color(0xFF252931)),
   AppBackground('Teinté', Color(0xFF08080E), Color(0xFF15151C), Color(0xFF1F1F29), tinted: true),
+  AppBackground('Graphite', Color(0xFF121212), Color(0xFF1E1E1E), Color(0xFF2A2A2A)),
+  AppBackground('Minuit violet', Color(0xFF0B0718), Color(0xFF17112B), Color(0xFF21183A)),
+  AppBackground('Prune', Color(0xFF110813), Color(0xFF1F1222), Color(0xFF2B1A2F)),
+  AppBackground('Bordeaux', Color(0xFF10060A), Color(0xFF1F1015), Color(0xFF2B171E)),
+  AppBackground('Forêt', Color(0xFF060E0A), Color(0xFF111D17), Color(0xFF1A2921)),
+  AppBackground('Océan', Color(0xFF041015), Color(0xFF0E1E25), Color(0xFF162A33)),
+  AppBackground('Café', Color(0xFF0F0B08), Color(0xFF1E1713), Color(0xFF2A211B)),
 ];
 
 const appThemes = [

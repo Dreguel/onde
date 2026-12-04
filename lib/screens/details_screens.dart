@@ -151,7 +151,7 @@ class _Header extends StatelessWidget {
                 IgnorePointer(
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      gradient: LinearGradient(colors: [C.bg, Color(0x0008080E)], stops: [0, 0.45]),
+                      gradient: LinearGradient(colors: [C.bg, C.bg.withAlpha(0x00)], stops: [0, 0.45]),
                     ),
                   ),
                 ),
@@ -161,7 +161,7 @@ class _Header extends StatelessWidget {
                       gradient: LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
-                        colors: [Color(0x0008080E), Color(0x0008080E), C.bg],
+                        colors: [C.bg.withAlpha(0x00), C.bg.withAlpha(0x00), C.bg],
                         stops: [0, 0.55, 1],
                       ),
                     ),
@@ -217,7 +217,7 @@ class _Ambient extends StatelessWidget {
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [Color(0x6608080E), Color(0xD908080E), C.bg],
+                  colors: [C.bg.withAlpha(0x66), C.bg.withAlpha(0xD9), C.bg],
                   stops: [0, 0.45, 0.85],
                 ),
               ),
@@ -1010,14 +1010,14 @@ class _FadedImageLite extends StatelessWidget {
       children: [
         NetImage(image, label: title, cacheWidth: 1280),
         DecoratedBox(
-          decoration: BoxDecoration(gradient: LinearGradient(colors: [C.bg, Color(0x0008080E)], stops: [0, 0.5])),
+          decoration: BoxDecoration(gradient: LinearGradient(colors: [C.bg, C.bg.withAlpha(0x00)], stops: [0, 0.5])),
         ),
         DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [Color(0x0008080E), Color(0x0008080E), C.bg],
+              colors: [C.bg.withAlpha(0x00), C.bg.withAlpha(0x00), C.bg],
               stops: [0, 0.5, 1],
             ),
           ),

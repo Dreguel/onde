@@ -11,6 +11,7 @@ import '../core/native.dart';
 import '../core/theme.dart';
 import '../core/updater.dart';
 import '../widgets/common.dart';
+import '../widgets/look_panel.dart';
 import 'catalog_screen.dart';
 import 'home_screen.dart';
 import 'live_screen.dart';
@@ -185,11 +186,11 @@ class _ShellState extends State<Shell> {
                         builder: (context, o, child) => AnimatedOpacity(
                           opacity: o ? 1 : 0,
                           duration: const Duration(milliseconds: 260),
-                          child: const DecoratedBox(
+                          child: DecoratedBox(
                             decoration: BoxDecoration(
                               gradient: LinearGradient(
                                 stops: [0, 0.35, 0.8],
-                                colors: [Color(0xF208080E), Color(0xB308080E), Color(0x0008080E)],
+                                colors: [C.bg.withAlpha(0xF2), C.bg.withAlpha(0xB3), C.bg.withAlpha(0x00)],
                               ),
                             ),
                           ),
@@ -219,7 +220,7 @@ class _ShellState extends State<Shell> {
           return Scaffold(
             extendBodyBehindAppBar: isHome,
             appBar: AppBar(
-              backgroundColor: clear ? Colors.transparent : const Color(0xF508080E),
+              backgroundColor: clear ? Colors.transparent : C.bg.withAlpha(0xF5),
               surfaceTintColor: Colors.transparent,
               elevation: 0,
               scrolledUnderElevation: 0,
@@ -248,6 +249,11 @@ class _ShellState extends State<Shell> {
                   tooltip: 'Recherche',
                   icon: const Icon(Icons.search_rounded, size: 26),
                   onPressed: () => _push(const SearchScreen(), 'Recherche'),
+                ),
+                IconButton(
+                  tooltip: 'Apparence',
+                  icon: const Icon(Icons.palette_outlined, size: 24),
+                  onPressed: () => showLookPanel(context),
                 ),
                 IconButton(
                   tooltip: 'Changer de profil',
@@ -327,6 +333,7 @@ class _SideNavState extends State<_SideNav> {
   final _itemNodes = List.generate(_items.length, (i) => FocusNode(debugLabel: 'menu-$i'));
   FocusNode? _lastOutside; // dernier élément du contenu qui avait le focus
   final _profileNode = FocusNode(debugLabel: 'menu-profil');
+  final _lookNode = FocusNode(debugLabel: 'menu-apparence');
 
   @override
   void initState() {
@@ -366,6 +373,7 @@ class _SideNavState extends State<_SideNav> {
     FocusManager.instance.removeListener(_track);
     _navNode.dispose();
     _profileNode.dispose();
+    _lookNode.dispose();
     for (final n in _itemNodes) {
       n.dispose();
     }
@@ -413,7 +421,7 @@ class _SideNavState extends State<_SideNav> {
     }
     if (k == LogicalKeyboardKey.arrowLeft) return KeyEventResult.handled;
     if (k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.arrowDown) {
-      final order = [_profileNode, ..._itemNodes];
+      final order = [_profileNode, ..._itemNodes, _lookNode];
       final cur = order.indexWhere((n) => n.hasPrimaryFocus);
       if (cur < 0) return KeyEventResult.ignored;
       final next = (cur + (k == LogicalKeyboardKey.arrowDown ? 1 : -1)).clamp(0, order.length - 1);
@@ -476,9 +484,12 @@ class _SideNavState extends State<_SideNav> {
     });
   }
 
+  // Écran peu haut (TV en 960×540) : lignes un peu plus serrées pour que tout tienne
+  bool _tight = false;
+
   Widget _row({required Widget leading, required Widget label, bool selected = false}) {
     return SizedBox(
-      height: 46,
+      height: _tight ? 40 : 46,
       child: Row(
         children: [
           AnimatedContainer(
@@ -512,6 +523,7 @@ class _SideNavState extends State<_SideNav> {
   @override
   Widget build(BuildContext context) {
     final s = AppState.I;
+    _tight = MediaQuery.sizeOf(context).height < 620;
     return Focus(
       focusNode: _navNode,
       onFocusChange: _onFocusChange,
@@ -523,8 +535,8 @@ class _SideNavState extends State<_SideNav> {
         decoration: BoxDecoration(
           gradient: LinearGradient(
             colors: open
-                ? const [Color(0xFF08080E), Color(0xF508080E)]
-                : const [Color(0xFF0B0B13), Color(0xFF0B0B13)],
+                ? [C.bg, C.bg.withAlpha(0xF5)]
+                : [C.navBg, C.navBg],
           ),
         ),
         child: ClipRect(
@@ -588,6 +600,20 @@ class _SideNavState extends State<_SideNav> {
                           ),
                         ),
                       ),
+                    // Apparence rapide (couleur, fond, taille) sans passer par les réglages
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: _NavButton(
+                        key: const ValueKey('nav-look'),
+                        focusNode: _lookNode,
+                        onTap: () => showLookPanel(context),
+                        child: _row(
+                          leading: const Icon(Icons.palette_outlined, size: 24, color: C.muted),
+                          label: const Text('Apparence',
+                              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: Color(0xFFC9C9D6))),
+                        ),
+                      ),
+                    ),
                     const Spacer(),
                     if (s.refreshing)
                       _row(

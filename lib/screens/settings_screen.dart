@@ -13,6 +13,7 @@ import '../core/tmdb.dart';
 import '../core/updater.dart';
 import '../player/tracks.dart';
 import '../widgets/common.dart';
+import '../widgets/look_panel.dart';
 import '../widgets/panels.dart';
 import '../widgets/pin_pad.dart';
 import 'profiles_screen.dart';
@@ -32,7 +33,7 @@ const _sections = [
   _Sec('lecture', 'Lecture', 'Épisode suivant, intro, langues, sous-titres', Icons.play_circle_rounded),
   _Sec('direct', 'Direct et zapping', 'Changer de chaîne, ordre des chaînes', Icons.live_tv_rounded),
   _Sec('accueil', "Écran d'accueil", 'Lignes affichées, animations, bandes-annonces', Icons.home_rounded),
-  _Sec('apparence', 'Apparence', 'Couleur, fond, taille, icône', Icons.palette_rounded),
+  _Sec('apparence', 'Apparence', 'Couleur, fond, taille (par profil)', Icons.palette_rounded),
   _Sec('contenu', 'Contenu et catégories', 'Catégories masquées, contenus adultes', Icons.category_rounded),
   _Sec('parental', 'Contrôle parental', 'Code PIN', Icons.shield_rounded),
   _Sec('sauvegarde', 'Sauvegarde', 'Garder ta progression (facultatif)', Icons.backup_rounded),
@@ -727,9 +728,9 @@ class _SectionBody extends StatelessWidget {
         const outlines = [MapEntry(0, 'Blanc'), MapEntry(1, 'Couleur du thème')];
         return [
           const _Group('Couleur'),
-          const _ThemePicker(),
+          const ThemePicker(),
           const _Group('Fond'),
-          const _BackgroundPicker(),
+          const BackgroundPicker(),
           const _Group('Interface'),
           _Row(
             icon: Icons.format_size_rounded,
@@ -1055,127 +1056,6 @@ class _SectionBody extends StatelessWidget {
 }
 
 /// Choix de la couleur de l'appli.
-class _ThemePicker extends StatelessWidget {
-  const _ThemePicker();
-
-  @override
-  Widget build(BuildContext context) {
-    final cur = AppState.I.themeIndex;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 4, 10, 4),
-      child: Wrap(
-        spacing: 10,
-        runSpacing: 10,
-        children: [
-          for (var i = 0; i < appThemes.length; i++)
-            Focusable(
-              radius: 16,
-              focusScale: 1.06,
-              onTap: () => AppState.I.setTheme(i),
-              child: Container(
-                width: 104,
-                padding: const EdgeInsets.fromLTRB(10, 12, 10, 10),
-                decoration: BoxDecoration(
-                  color: i == cur ? Colors.white.withValues(alpha: 0.1) : Colors.white.withValues(alpha: 0.03),
-                  border: Border.all(color: i == cur ? appThemes[i].a : Colors.white10, width: 2),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Column(
-                  children: [
-                    Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: LinearGradient(colors: [appThemes[i].b, appThemes[i].a, appThemes[i].c]),
-                      ),
-                      child: i == cur ? const Icon(Icons.check_rounded, color: Colors.white) : null,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(appThemes[i].name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 12.5, fontWeight: i == cur ? FontWeight.w800 : FontWeight.w500)),
-                  ],
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _BackgroundPicker extends StatelessWidget {
-  const _BackgroundPicker();
-
-  @override
-  Widget build(BuildContext context) {
-    final cur = AppState.I.bgStyle;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 4, 10, 4),
-      child: Wrap(
-        spacing: 10,
-        runSpacing: 10,
-        children: [
-          for (var i = 0; i < appBackgrounds.length; i++)
-            Focusable(
-              radius: 16,
-              focusScale: 1.06,
-              onTap: () => AppState.I.setBackground(i),
-              child: Builder(builder: (context) {
-                final b = appBackgrounds[i];
-                Color tint(Color c, double a) => b.tinted ? Color.alphaBlend(C.accent.withValues(alpha: a), c) : c;
-                return Container(
-                  width: 104,
-                  padding: const EdgeInsets.fromLTRB(10, 12, 10, 10),
-                  decoration: BoxDecoration(
-                    color: i == cur ? Colors.white.withValues(alpha: 0.1) : Colors.white.withValues(alpha: 0.03),
-                    border: Border.all(color: i == cur ? C.accent : Colors.white10, width: 2),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Column(
-                    children: [
-                      // Aperçu : le fond avec deux « cartes »
-                      Container(
-                        width: 64,
-                        height: 40,
-                        padding: const EdgeInsets.all(6),
-                        decoration: BoxDecoration(
-                          color: tint(b.bg, 0.07),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: Colors.white24),
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                                child: Container(
-                                    decoration: BoxDecoration(
-                                        color: tint(b.surface, 0.09), borderRadius: BorderRadius.circular(4)))),
-                            const SizedBox(width: 4),
-                            Expanded(
-                                child: Container(
-                                    decoration: BoxDecoration(
-                                        color: tint(b.surface2, 0.11), borderRadius: BorderRadius.circular(4)))),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(b.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 12.5, fontWeight: i == cur ? FontWeight.w800 : FontWeight.w500)),
-                    ],
-                  ),
-                );
-              }),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
 /// Liste des catégories avec interrupteur « afficher ».
 class _HiddenCatsPage extends StatefulWidget {
   final String type;
