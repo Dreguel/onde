@@ -1,20 +1,42 @@
 import 'app_state.dart';
 import 'models.dart';
 
-/// Catégorie « Sport » du Direct : toutes les chaînes de sport du serveur, quelle que soit
-/// leur catégorie d'origine, rangées françaises → portugaises → anglaises → espagnoles → autres.
-/// Canal+ (la chaîne principale) est ajoutée en tête des françaises.
+/// Un paquet de chaînes de sport dans un pays (« Canal+ · France », « Sport TV · Portugal »…).
+class SportPack {
+  final String title;
+  final String country;
+  final List<LiveChannel> channels;
+  const SportPack(this.title, this.country, this.channels);
+}
+
+/// Catégorie « Sport » du Direct : seulement les chaînes de sport reconnues par leur nom,
+/// rangées par paquet, pays par pays : France → Portugal → Royaume-Uni → Espagne → autres.
 class Sports {
   static int _version = -1;
-  static List<LiveChannel> _list = const [];
+  static List<SportPack> _packs = const [];
+  static List<LiveChannel> _flat = const [];
 
-  static List<LiveChannel> of(AppState s) {
-    if (_version == s.catalogVersion) return _list;
+  static void _ensure(AppState s) {
+    if (_version == s.catalogVersion) return;
     _version = s.catalogVersion;
     final names = {for (final c in s.liveCats) c.id: c.name};
-    return _list = sortSports(s.channels, names);
+    _packs = sportPacks(s.channels, names);
+    _flat = [for (final p in _packs) ...p.channels];
+  }
+
+  static List<SportPack> packs(AppState s) {
+    _ensure(s);
+    return _packs;
+  }
+
+  /// Toutes les chaînes, dans l'ordre d'affichage (pour le zapping).
+  static List<LiveChannel> of(AppState s) {
+    _ensure(s);
+    return _flat;
   }
 }
+
+const countryNames = ['France', 'Portugal', 'Royaume-Uni', 'Espagne', 'Autres pays'];
 
 const _accents = {
   'à': 'a', 'â': 'a', 'ä': 'a', 'á': 'a', 'ã': 'a',
@@ -36,13 +58,7 @@ String _fold(String raw) {
 
 final _sep = RegExp(r'[^a-z0-9]+');
 
-final _sportRe = RegExp(
-  r"sport|deporte|desporto|futbol|football|soccer|\bfoot\b|foot ?\+|golf ?\+|\bgolf\b|\bbein\b|\bdazn\b|"
-  r"l ?' ?equipe|\blequipe\b|infosport|automoto|ligue ?1|premier league|laliga|la liga|teledeporte|"
-  r"\bespn\b|\beleven\b|\bbenfica\b|\bbtv\b|porto canal|canal 11|a bola|\bgol\b|\bvamos\b|"
-  r"\bnba\b|\bnfl\b|\bnhl\b|\bmlb\b|\bufc\b|\bwwe\b|\bf1\b|formula ?1|motogp|tennis|rugby|\bboxe\b|boxing|"
-  r"\bfight|racing|\bmutv\b|lfc tv|arena sport|supersport|setanta|cyclisme",
-);
+// ---------------- Pays ----------------
 
 // Codes de pays / langue écrits par les serveurs IPTV (« FR | », « |PT| », « UK: »…)
 const _groups = <int, Set<String>>{
@@ -56,7 +72,7 @@ const _groups = <int, Set<String>>{
     'latino', 'latam', 'latin', 'mx', 'mexico', 'ru', 'russia', 'ro', 'romania', 'gr', 'greece', 'al', 'albania',
     'exyu', 'yu', 'se', 'sweden', 'dk', 'denmark', 'norway', 'fi', 'finland', 'belgium', 'belgique', 'ch',
     'swiss', 'ca', 'canada', 'afrique', 'africa', 'af', 'india', 'pk', 'hu', 'cz', 'sk', 'bg', 'hr',
-    'rs', 'kurd', 'ir', 'persian', 'il', 'asia', 'cn', 'jp', 'kr', 'au', 'nz',
+    'rs', 'kurd', 'ir', 'persian', 'il', 'asia', 'cn', 'jp', 'kr', 'au', 'nz', 'mena',
   },
 };
 
@@ -64,7 +80,7 @@ const _flags = <String, int>{
   '🇫🇷': 0, '🇵🇹': 1, '🇬🇧': 2, '🇺🇸': 2, '🇮🇪': 2, '🇪🇸': 3,
 };
 
-final _rawSep = RegExp(r'[^A-Za-z0-9\u00C0-\u00FF]+');
+final _rawSep = RegExp(r'[^A-Za-z0-9À-ÿ]+');
 
 int? _langFromText(String raw) {
   for (final t in raw.split(_rawSep)) {
@@ -83,31 +99,49 @@ int? _langFromText(String raw) {
   return null;
 }
 
-// Chaînes reconnaissables même sans code pays
-final _hints = <int, RegExp>{
-  1: RegExp(r'sport ?tv|benfica|\bbtv\b|sporting tv|porto canal|canal 11|a bola|desporto'),
-  2: RegExp(r'sky sports|tnt sports|bt sport|premier sports|\bespn\b|fox sports|nbc sports|cbs sports|racing tv|lfc tv|\bmutv\b|chelsea tv'),
-  3: RegExp(r'movistar|\bm\+|laliga|la liga|teledeporte|deportes|\bgol\b|\bvamos\b|real madrid tv|barca tv'),
-  0: RegExp(r"canal ?(\+|plus)|rmc sport|l ?' ?equipe|\blequipe\b|infosport|foot ?\+|golf ?\+|automoto|ligue ?1|\bbein\b|eurosport"),
-};
+// ---------------- Paquets ----------------
 
-/// Groupe de langue : 0 français, 1 portugais, 2 anglais, 3 espagnol, 4 autres.
-int sportLang(String name, String category) {
-  final n = _fold(name);
-  final byName = _langFromText(name);
-  if (byName != null) return byName;
-  final byCat = _langFromText(category);
-  if (byCat != null) return byCat;
-  for (final h in _hints.entries) {
-    if (h.value.hasMatch(n)) return h.key;
-  }
-  return 4;
+class _Pack {
+  final String title;
+  final RegExp re;
+  final int? home; // pays par défaut quand ni le nom ni la catégorie n'en indiquent
+  const _Pack(this.title, this.re, this.home);
 }
 
-bool isSportChannel(String name, String category) =>
-    _sportRe.hasMatch(_fold(category)) || _sportRe.hasMatch(_fold(name));
+// L'ordre de cette liste = l'ordre d'affichage des paquets dans chaque pays
+final _packs = <_Pack>[
+  _Pack('Canal+', RegExp(r'canal ?(\+|plus)'), 0),
+  _Pack('beIN Sports', RegExp(r'\bbein\b|\bbe in sport'), 0),
+  _Pack('RMC Sport', RegExp(r'rmc sport'), 0),
+  _Pack('Eurosport', RegExp(r'eurosport'), 0),
+  _Pack('DAZN', RegExp(r'\bdazn\b'), null),
+  _Pack('Ligue 1+', RegExp(r'ligue ?1 ?(\+|plus)|ligue1plus'), 0),
+  _Pack("L'Équipe", RegExp(r"l ?' ?equipe|\blequipe\b"), 0),
+  _Pack('Sport TV', RegExp(r'\bsport ?tv\b'), 1),
+  _Pack('Chaînes des clubs', RegExp(r'benfica|\bbtv\b|sporting tv|porto canal|canal 11'), 1),
+  _Pack('Sky Sports', RegExp(r'sky sports'), 2),
+  _Pack('TNT Sports', RegExp(r'tnt sports|bt sport'), 2),
+  _Pack('Premier Sports', RegExp(r'premier sports'), 2),
+  _Pack('Chaînes des clubs', RegExp(r'\blfc tv\b|\bmutv\b|chelsea tv'), 2),
+  _Pack('Movistar Plus+',
+      RegExp(r'(movistar|\bm ?\+|\bm\.)[^a-z]*(deportes|laliga|la liga|liga de campeones|campeones|vamos|golf|f1|formula|motogp|futbol|tenis|ellas|copa)'),
+      3),
+  _Pack('LaLiga TV', RegExp(r'laliga|la liga'), 3),
+  _Pack('GOL', RegExp(r'\bgol\b'), 3),
+  _Pack('Teledeporte', RegExp(r'teledeporte'), 3),
+  _Pack('Chaînes des clubs', RegExp(r'real madrid tv|barca tv'), 3),
+  _Pack('Sky Sport', RegExp(r'sky sport\b'), 4),
+  _Pack('ESPN', RegExp(r'\bespn\b'), null),
+  _Pack('Fox Sports', RegExp(r'fox sports'), null),
+  _Pack('Eleven Sports', RegExp(r'eleven sports'), null),
+  // Le reste : seulement si le nom dit clairement « sport »
+  _Pack('Autres chaînes de sport', RegExp(r'sport|deportes|desporto|foot ?\+|golf ?\+|automoto'), null),
+];
 
-final _canal = RegExp(r'canal ?(\+|plus)');
+final _canalPlain = RegExp(r'canal ?(\+|plus)');
+// Canal+ : la chaîne principale et ses chaînes sport, pas Cinéma / Séries / Kids / Docs…
+final _canalSport =
+    RegExp(r'canal ?(\+|plus) ?(sport|foot|live|premier league|motogp|formula|f1|top ?14|ligue|champions|rugby|golf|moto)');
 const _junk = {
   'hd', 'fhd', 'uhd', 'sd', 'hq', '4k', '8k', 'hevc', 'h265', 'h264', 'raw', 'backup', 'bk', 'vip', '1080p', '720p',
   '2160p', '1080', '720', '50fps', '60fps', 'fps', 'hdr', 'fr', 'fra', 'france', 'french', 'live', 'direct', 'tv',
@@ -119,29 +153,55 @@ bool _onlyJunk(String s) => s.split(_sep).where((t) => t.isNotEmpty).every(_junk
 /// les mentions de qualité ou de pays autour : « FR | CANAL+ FHD », « Canal Plus HD »…
 bool isCanalPlus(String name) {
   final f = _fold(name);
-  final m = _canal.firstMatch(f);
+  final m = _canalPlain.firstMatch(f);
   if (m == null) return false;
   return _onlyJunk(f.substring(0, m.start)) && _onlyJunk(f.substring(m.end));
 }
 
-List<LiveChannel> sortSports(List<LiveChannel> channels, Map<String, String> categoryNames) {
-  final catSport = <String, bool>{};
-  final picked = <(int, int, int, LiveChannel)>[];
+// Lignes de séparation des serveurs : « ##### FRANCE SPORTS ##### », « ===== BEIN ===== »
+final _separator = RegExp(r'([#=*~_\-─━▬★●•])\1{2,}');
+
+/// Index du paquet d'une chaîne, ou null si ce n'est pas une chaîne de sport.
+int? sportPackOf(String name) {
+  if (_separator.hasMatch(name)) return null;
+  final f = _fold(name);
+  for (var i = 0; i < _packs.length; i++) {
+    if (!_packs[i].re.hasMatch(f)) continue;
+    if (i == 0 && !isCanalPlus(name) && !_canalSport.hasMatch(f)) return null; // Canal+ Cinéma, Séries…
+    return i;
+  }
+  return null;
+}
+
+/// Pays d'une chaîne : d'abord son nom (« FR: … »), puis sa catégorie, puis le pays du paquet.
+int sportLang(String name, String category, [int? packIndex]) {
+  final byName = _langFromText(name);
+  if (byName != null) return byName;
+  final byCat = _langFromText(category);
+  if (byCat != null) return byCat;
+  final p = packIndex ?? sportPackOf(name);
+  return (p == null ? null : _packs[p].home) ?? 4;
+}
+
+List<SportPack> sportPacks(List<LiveChannel> channels, Map<String, String> categoryNames) {
+  // pays × 100 + paquet → (ordre, chaîne)
+  final buckets = <int, List<(int, LiveChannel)>>{};
   for (var i = 0; i < channels.length; i++) {
     final c = channels[i];
-    final cat = categoryNames[c.categoryId] ?? '';
-    final inSportCat = catSport[c.categoryId] ??= _sportRe.hasMatch(_fold(cat));
-    final canal = isCanalPlus(c.name);
-    if (!inSportCat && !canal && !_sportRe.hasMatch(_fold(c.name))) continue;
-    final lang = sportLang(c.name, cat);
-    if (canal && lang != 0) continue; // Canal+ d'un autre pays : pas celle qu'on veut
-    picked.add((lang, canal ? 0 : 1, i, c));
+    final p = sportPackOf(c.name);
+    if (p == null) continue;
+    final lang = sportLang(c.name, categoryNames[c.categoryId] ?? '', p);
+    if (p == 0 && lang != 0) continue; // Canal+ d'un autre pays (Pologne, Afrique…)
+    // La Canal+ principale passe en tête de son paquet, le reste garde l'ordre du serveur
+    buckets.putIfAbsent(lang * 100 + p, () => []).add((isCanalPlus(c.name) ? i - (1 << 30) : i, c));
   }
-  picked.sort((a, b) {
-    final l = a.$1.compareTo(b.$1);
-    if (l != 0) return l;
-    final k = a.$2.compareTo(b.$2);
-    return k != 0 ? k : a.$3.compareTo(b.$3);
-  });
-  return [for (final p in picked) p.$4];
+  final keys = buckets.keys.toList()..sort();
+  return [
+    for (final k in keys)
+      SportPack(
+        _packs[k % 100].title,
+        countryNames[k ~/ 100],
+        [for (final e in (buckets[k]!..sort((a, b) => a.$1.compareTo(b.$1)))) e.$2],
+      ),
+  ];
 }

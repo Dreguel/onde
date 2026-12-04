@@ -112,33 +112,64 @@ class _LiveScreenState extends State<LiveScreen> {
         final list = _channels();
         final wide = isWide(context);
 
-        final channelList = list.isEmpty
-            ? EmptyState(
-                Icons.live_tv_outlined,
-                selected == '__fav'
-                    ? "Pas encore de favoris.\nPendant une chaîne, appuie sur « Favori » pour l'ajouter ici."
-                    : 'Aucune chaîne ici.',
-              )
-            : ListView.builder(
-                controller: _scroll,
-                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: EdgeInsets.fromLTRB(wide ? 16 : 12, 8, wide ? 16 : 12, 40),
-                itemExtent: 86,
-                itemCount: list.length,
-                itemBuilder: (_, i) {
-                  final c = list[i];
-                  return _ChannelRow(
-                    channel: c,
-                    fav: AppState.I.isFav('live:${c.id}'),
-                    autofocus: wide && i == 0 && selected != '__all',
-                    onFocus: (f) {
-                      if (f) _onFocusChannel(c);
-                    },
-                    onTap: () => Launcher.playChannels(context, list, i),
-                    onLongPress: () => Menus.channel(context, list, i),
-                  );
-                },
-              );
+        Widget row(int i) {
+          final c = list[i];
+          return _ChannelRow(
+            channel: c,
+            fav: AppState.I.isFav('live:${c.id}'),
+            autofocus: wide && i == 0 && selected != '__all',
+            onFocus: (f) {
+              if (f) _onFocusChannel(c);
+            },
+            onTap: () => Launcher.playChannels(context, list, i),
+            onLongPress: () => Menus.channel(context, list, i),
+          );
+        }
+
+        final padding = EdgeInsets.fromLTRB(wide ? 16 : 12, 8, wide ? 16 : 12, 40);
+        // Sport : chaînes rangées par paquet (Canal+, beIN Sports…), pays par pays
+        final packs = selected == '__sport' && filter.isEmpty ? Sports.packs(AppState.I) : null;
+        final Widget channelList;
+        if (list.isEmpty) {
+          channelList = EmptyState(
+            Icons.live_tv_outlined,
+            selected == '__fav'
+                ? "Pas encore de favoris.\nPendant une chaîne, appuie sur « Favori » pour l'ajouter ici."
+                : 'Aucune chaîne ici.',
+          );
+        } else if (packs != null) {
+          // Lignes : titre de pays (String), titre de paquet (SportPack) ou chaîne (int)
+          final rows = <Object>[];
+          var n = 0;
+          String? country;
+          for (final p in packs) {
+            if (p.country != country) rows.add(country = p.country);
+            rows.add(p);
+            for (var k = 0; k < p.channels.length; k++) {
+              rows.add(n++);
+            }
+          }
+          channelList = ListView.builder(
+            controller: _scroll,
+            padding: padding,
+            itemCount: rows.length,
+            itemBuilder: (_, i) {
+              final r = rows[i];
+              if (r is int) return SizedBox(height: 86, child: row(r));
+              if (r is SportPack) return _PackHeader(pack: r);
+              return _CountryHeader(r as String, first: i == 0);
+            },
+          );
+        } else {
+          channelList = ListView.builder(
+            controller: _scroll,
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: padding,
+            itemExtent: 86,
+            itemCount: list.length,
+            itemBuilder: (_, i) => row(i),
+          );
+        }
 
         if (wide) {
           return Row(
@@ -377,6 +408,47 @@ class _InfoPanelState extends State<_InfoPanel> {
 }
 
 /// Ligne de chaîne : logo sur tuile, nom, programme en cours + avancement.
+class _CountryHeader extends StatelessWidget {
+  final String country;
+  final bool first;
+  const _CountryHeader(this.country, {this.first = false});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(6, first ? 4 : 22, 6, 2),
+      child: Text(country, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -0.3)),
+    );
+  }
+}
+
+class _PackHeader extends StatelessWidget {
+  final SportPack pack;
+  const _PackHeader({required this.pack});
+
+  @override
+  Widget build(BuildContext context) {
+    final n = pack.channels.length;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(6, 10, 6, 4),
+      child: Row(
+        children: [
+          Container(width: 3, height: 14, decoration: BoxDecoration(color: C.accent, borderRadius: BorderRadius.circular(2))),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(pack.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Colors.white)),
+          ),
+          const SizedBox(width: 8),
+          Text('$n chaîne${n > 1 ? 's' : ''}', style: const TextStyle(fontSize: 12, color: C.muted)),
+        ],
+      ),
+    );
+  }
+}
+
 class _ChannelRow extends StatelessWidget {
   final LiveChannel channel;
   final bool fav;
