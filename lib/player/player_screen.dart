@@ -104,7 +104,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   final Set<String> _autoSkipped = {};
   // Apprentissage : sauts faits à la main au début d'un épisode
   DateTime _ignoreJumpUntil = DateTime(2000);
-  Duration? _jumpFrom, _jumpTo;
+  Duration? _jumpFrom, _jumpEnd;
   DateTime _jumpLast = DateTime(2000);
   // Épisode suivant : compte à rebours pendant le générique
   int? _countdown;
@@ -342,12 +342,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (now.isBefore(_ignoreJumpUntil) || now.difference(_openedAt) < const Duration(seconds: 5)) return;
     if (delta > const Duration(seconds: 3)) {
       if (_jumpFrom == null || now.difference(_jumpLast) > const Duration(seconds: 2)) _jumpFrom = pos - delta;
-      _jumpTo = pos;
+      _jumpEnd = pos;
       _jumpLast = now;
     } else if (delta < const Duration(seconds: -3)) {
       _jumpFrom = null;
-    } else if (_jumpFrom != null && _jumpTo != null && pos - _jumpTo! > const Duration(seconds: 20)) {
-      final from = _jumpFrom!, to = _jumpTo!;
+    } else if (_jumpFrom != null && _jumpEnd != null && pos - _jumpEnd! > const Duration(seconds: 20)) {
+      final from = _jumpFrom!, to = _jumpEnd!;
       _jumpFrom = null;
       final len = to - from;
       if (from < const Duration(minutes: 10) && len >= const Duration(seconds: 20) && len <= const Duration(minutes: 4)) {

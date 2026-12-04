@@ -965,8 +965,10 @@ class _SectionBody extends StatelessWidget {
 
   Future<void> _restore(BuildContext context) async {
     try {
-      var found = await withLoading(context, Backup.find());
-      if (found == null && context.mounted) found = await withLoading(context, Backup.find(pick: true));
+      var found = await withLoading<(DateTime?, Map<String, dynamic>)?>(context, Backup.find());
+      if (found == null && context.mounted) {
+        found = await withLoading<(DateTime?, Map<String, dynamic>)?>(context, Backup.find(pick: true));
+      }
       if (!context.mounted) return;
       if (found == null) {
         showToast(context, 'Aucune sauvegarde trouvée', icon: Icons.search_off_rounded);

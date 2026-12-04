@@ -6,9 +6,9 @@ Aucun contenu fourni : tu te connectes avec ton propre abonnement (URL du serveu
 ## Télécharger
 
 - **Fire TV / Android TV** : dans l'appli *Downloader*, tape
-  `https://github.com/Dreguel/onde/releases/latest/download/UTOPIA.apk`
+  `https://github.com/Dreguel/utopia/releases/latest/download/UTOPIA.apk`
 - **Téléphone Android** : ouvre ce même lien dans le navigateur.
-- **iPhone / iPad** : télécharge `UTOPIA.ipa` dans la [dernière release](https://github.com/Dreguel/onde/releases/latest) et installe-le avec Sideloadly ou AltStore.
+- **iPhone / iPad** : télécharge `UTOPIA.ipa` dans la [dernière release](https://github.com/Dreguel/utopia/releases/latest) et installe-le avec Sideloadly ou AltStore.
 
 Une fois installée, l'appli Android se met à jour toute seule (elle propose la nouvelle version au démarrage).
 

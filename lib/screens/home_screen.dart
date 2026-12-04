@@ -53,15 +53,13 @@ class _HomeScreenState extends State<HomeScreen> {
           if (n != action && n.canRequestFocus && n.context != null) n
       ];
 
-  bool _goRail(int j, int dir, List<Rail> rails) {
-    for (var k = j; k >= 0 && k < rails.length; k += dir) {
-      final cards = _cardsOf(k, rails[k].actionNode);
-      if (cards.isEmpty) return false; // pas encore construite : défilement normal
-      final last = _railLast[k];
-      (last != null && cards.contains(last) ? last : cards.first).requestFocus();
-      return true;
-    }
-    return true; // plus de ligne : on reste où on est (au lieu de partir dans le menu)
+  bool _goRail(int k, int dir, List<Rail> rails) {
+    if (k < 0 || k >= rails.length) return true; // plus de ligne : on reste où on est (au lieu de partir dans le menu)
+    final cards = _cardsOf(k, rails[k].actionNode);
+    if (cards.isEmpty) return false; // pas encore construite : défilement normal
+    final last = _railLast[k];
+    (last != null && cards.contains(last) ? last : cards.first).requestFocus();
+    return true;
   }
 
   KeyEventResult _railKey(int i, KeyEvent e, List<Rail> rails) {

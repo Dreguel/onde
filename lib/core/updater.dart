@@ -11,7 +11,7 @@ import 'theme.dart';
 
 /// Numéro de build injecté par GitHub Actions (--dart-define=BUILD_NUMBER=...).
 const int kBuild = int.fromEnvironment('BUILD_NUMBER', defaultValue: 0);
-const String kVersionUrl = 'https://github.com/Dreguel/onde/releases/latest/download/version.json';
+const String kVersionUrl = 'https://github.com/Dreguel/utopia/releases/latest/download/version.json';
 
 class UpdateInfo {
   final int build;
