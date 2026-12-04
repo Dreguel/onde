@@ -74,7 +74,14 @@ ThemeData buildTheme() {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       titleTextStyle: const TextStyle(fontFamily: 'Inter', fontSize: 20, fontWeight: FontWeight.w800, color: C.text),
     ),
-    snackBarTheme: const SnackBarThemeData(backgroundColor: C.surface2, contentTextStyle: TextStyle(color: C.text)),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: const Color(0xF2202030),
+      elevation: 0,
+      insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: const BorderSide(color: Color(0x1FFFFFFF))),
+      contentTextStyle: const TextStyle(fontFamily: 'Inter', color: C.text, fontWeight: FontWeight.w600),
+    ),
   );
 }
 

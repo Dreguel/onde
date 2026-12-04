@@ -23,9 +23,11 @@ class _HomeScreenState extends State<HomeScreen> {
   List<MapEntry<XCategory, List<Series>>> seriesRows = [];
   List<Object> heroes = [];
   final _spot = ValueNotifier<_Spot?>(null);
+  Timer? _spotTimer;
 
   @override
   void dispose() {
+    _spotTimer?.cancel();
     _spot.dispose();
     super.dispose();
   }
@@ -88,10 +90,18 @@ class _HomeScreenState extends State<HomeScreen> {
         final recentCh = s.recentChannels.map((id) => s.channelById[id]).whereType<LiveChannel>().toList();
         final channelRow = favChannels.isNotEmpty ? favChannels : recentCh;
 
-        ValueChanged<bool>? spotOn(_Spot Function() make) =>
-            wide ? (f) { if (f) _spot.value = make(); } : null;
+        // La fiche du haut ne se met à jour que si on s'arrête ~0,2 s sur un titre (navigation rapide fluide)
+        ValueChanged<bool>? spotOn(_Spot Function() make) => wide
+            ? (f) {
+                if (!f) return;
+                _spotTimer?.cancel();
+                _spotTimer = Timer(const Duration(milliseconds: 220), () {
+                  if (mounted) _spot.value = make();
+                });
+              }
+            : null;
 
-        final align = wide ? 0.18 : 0.5;
+        final align = wide ? 0.26 : 0.5;
         Widget moviePoster(Movie m, {bool autofocus = false}) => PosterCard(
               width: pw,
               autofocus: autofocus,
@@ -207,21 +217,20 @@ class _HomeScreenState extends State<HomeScreen> {
           }
           return Stack(
             children: [
-              Positioned.fill(child: _SpotBackground(spot: _spot)),
+              Positioned.fill(child: RepaintBoundary(child: _SpotBackground(spot: _spot))),
               Column(
                 children: [
-                  SizedBox(height: math.max(200, MediaQuery.sizeOf(context).height * 0.42), child: _SpotInfo(spot: _spot)),
+                  SizedBox(
+                    height: math.max(200, MediaQuery.sizeOf(context).height * 0.42),
+                    child: RepaintBoundary(child: _SpotInfo(spot: _spot)),
+                  ),
                   Expanded(
-                    child: ShaderMask(
-                      // Les rangées s'estompent en haut sous la fiche
-                      shaderCallback: (r) => const LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [Color(0x00FFFFFF), Color(0xFFFFFFFF)],
-                        stops: [0, 0.06],
-                      ).createShader(r),
-                      blendMode: BlendMode.dstIn,
-                      child: ListView(padding: const EdgeInsets.only(bottom: 40), children: rails),
+                    child: RepaintBoundary(
+                      child: ListView(
+                        padding: const EdgeInsets.only(bottom: 40),
+                        cacheExtent: 600,
+                        children: rails,
+                      ),
                     ),
                   ),
                 ],
@@ -309,7 +318,7 @@ class _SpotBackground extends StatelessWidget {
       builder: (context, sp, _) {
         final size = MediaQuery.sizeOf(context);
         return AnimatedSwitcher(
-          duration: const Duration(milliseconds: 500),
+          duration: const Duration(milliseconds: 350),
           child: sp == null
               ? const SizedBox.expand()
               : Stack(
@@ -324,7 +333,7 @@ class _SpotBackground extends StatelessWidget {
                         top: 0,
                         width: size.width * 0.66,
                         height: size.height * 0.62,
-                        child: NetImage(sp.image, label: sp.title, cacheWidth: 1280, alignment: Alignment.topCenter),
+                        child: NetImage(sp.image, label: sp.title, cacheWidth: 960, alignment: Alignment.topCenter),
                       )
                     else if (sp.image.isNotEmpty && sp.kicker != 'EN DIRECT')
                       Positioned(
@@ -740,14 +749,27 @@ class _Hero extends StatelessWidget {
                                   ),
                                 ),
                                 const SizedBox(width: 10),
-                                Expanded(
-                                  child: PillButton(
-                                    label: 'Infos',
-                                    icon: Icons.info_outline_rounded,
-                                    expand: true,
+                                // Petit écran : bouton Infos réduit à l'icône
+                                if (cardW < 300)
+                                  Focusable(
                                     onTap: onOpen,
+                                    radius: 10,
+                                    child: Container(
+                                      width: 48,
+                                      height: 48,
+                                      color: Colors.white.withValues(alpha: 0.14),
+                                      child: const Icon(Icons.info_outline_rounded),
+                                    ),
+                                  )
+                                else
+                                  Expanded(
+                                    child: PillButton(
+                                      label: 'Infos',
+                                      icon: Icons.info_outline_rounded,
+                                      expand: true,
+                                      onTap: onOpen,
+                                    ),
                                   ),
-                                ),
                               ],
                             ),
                           ],

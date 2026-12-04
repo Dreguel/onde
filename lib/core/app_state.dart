@@ -105,6 +105,9 @@ class AppState extends ChangeNotifier {
   /// Incrémenté à chaque nouveau catalogue (les écrans recalculent leurs listes).
   int catalogVersion = 0;
 
+  /// Dernière mise à jour réussie depuis le serveur.
+  DateTime? lastRefresh;
+
   Future<void> init() async {
     _prefs = await SharedPreferences.getInstance();
     final raw = _prefs.getString('accounts');
@@ -382,6 +385,7 @@ class AppState extends ChangeNotifier {
       if (bodies.isNotEmpty) {
         final parsed = await compute(_parseAll, bodies);
         _merge(parsed);
+        lastRefresh = DateTime.now();
         if (dir != null) {
           try {
             await dir.create(recursive: true);

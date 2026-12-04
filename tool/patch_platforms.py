@@ -114,6 +114,8 @@ def patch_android():
     write(manifest_p, m)
     print("AndroidManifest.xml OK")
 
+    patch_android_splash(main)
+
     xml_dir = os.path.join(main, "res", "xml")
     os.makedirs(xml_dir, exist_ok=True)
     write(os.path.join(xml_dir, "update_paths.xml"),
@@ -395,6 +397,46 @@ class MainActivity : FlutterActivity() {
 """
 
 
+def patch_android_splash(main):
+    """Écran de lancement sombre avec le logo (fini le flash blanc)."""
+    res = os.path.join(main, "res")
+    for d in ("drawable", "drawable-v21", "values", "values-night", "values-v31", "values-night-v31"):
+        os.makedirs(os.path.join(res, d), exist_ok=True)
+    write(os.path.join(res, "values", "utopia_colors.xml"),
+          '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="utopia_bg">#08080E</color>\n</resources>\n')
+    icon = Image.open(ICON).convert("RGBA")
+    icon.resize((160, 160), Image.LANCZOS).save(os.path.join(res, "drawable", "splash_logo.png"))
+    icon.resize((288, 288), Image.LANCZOS).save(os.path.join(res, "drawable", "splash_icon.png"))
+    layer = (
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        '<layer-list xmlns:android="http://schemas.android.com/apk/res/android">\n'
+        '    <item android:drawable="@color/utopia_bg"/>\n'
+        '    <item><bitmap android:gravity="center" android:src="@drawable/splash_logo"/></item>\n'
+        '</layer-list>\n'
+    )
+    for d in ("drawable", "drawable-v21"):
+        write(os.path.join(res, d, "launch_background.xml"), layer)
+    base = (
+        '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n'
+        '    <style name="LaunchTheme" parent="@android:style/Theme.Black.NoTitleBar">\n'
+        '        <item name="android:windowBackground">@drawable/launch_background</item>\n'
+        '{extra}'
+        '    </style>\n'
+        '    <style name="NormalTheme" parent="@android:style/Theme.Black.NoTitleBar">\n'
+        '        <item name="android:windowBackground">@color/utopia_bg</item>\n'
+        '    </style>\n</resources>\n'
+    )
+    for d in ("values", "values-night"):
+        write(os.path.join(res, d, "styles.xml"), base.replace("{extra}", ""))
+    splash12 = (
+        '        <item name="android:windowSplashScreenBackground">@color/utopia_bg</item>\n'
+        '        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_icon</item>\n'
+    )
+    for d in ("values-v31", "values-night-v31"):
+        write(os.path.join(res, d, "styles.xml"), base.replace("{extra}", splash12))
+    print("Écran de lancement Android OK")
+
+
 def patch_main_activity():
     base = os.path.join(ROOT, "android", "app", "src", "main")
     found = None
@@ -455,6 +497,22 @@ def patch_ios():
                 src.resize((px, px), Image.LANCZOS).save(os.path.join(folder, fn))
         write(os.path.join(alt_dir, "Contents.json"), json.dumps(contents, indent=2))
         print("Icônes iOS OK (normale + alternative)")
+
+    # Écran de lancement sombre avec le logo
+    sb = os.path.join(ios, "Runner", "Base.lproj", "LaunchScreen.storyboard")
+    if os.path.exists(sb):
+        x = read(sb)
+        x = re.sub(r'<color key="backgroundColor"[^>]*/>',
+                   '<color key="backgroundColor" red="0.031" green="0.031" blue="0.055" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>',
+                   x)
+        write(sb, x)
+    li = os.path.join(xc, "LaunchImage.imageset")
+    if os.path.isdir(li):
+        src = Image.open(ICON).convert("RGBA")
+        for fn, px in (("LaunchImage.png", 100), ("LaunchImage@2x.png", 200), ("LaunchImage@3x.png", 300)):
+            if os.path.exists(os.path.join(li, fn)):
+                src.resize((px, px), Image.LANCZOS).save(os.path.join(li, fn))
+    print("Écran de lancement iOS OK")
 
     # Déclare l'icône alternative à Xcode
     pbx = os.path.join(ios, "Runner.xcodeproj", "project.pbxproj")

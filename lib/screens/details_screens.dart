@@ -70,7 +70,7 @@ class _Header extends StatelessWidget {
           width: size.width * 0.7,
           height: math.min(480, size.height * 0.85),
           // L'image se fond à gauche et en bas dans le fond d'ambiance (pas de bord visible)
-          child: ShaderMask(
+          child: RepaintBoundary(child: ShaderMask(
             shaderCallback: (r) => const LinearGradient(
               colors: [Color(0x00FFFFFF), Colors.white],
               stops: [0.0, 0.5],
@@ -86,7 +86,7 @@ class _Header extends StatelessWidget {
               blendMode: BlendMode.dstIn,
               child: NetImage(image.isNotEmpty ? image : poster, label: title, cacheWidth: 1280),
             ),
-          ),
+          )),
         ),
         SafeArea(
           child: Padding(
@@ -293,7 +293,14 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                   poster: (i?.poster.isNotEmpty ?? false) ? i!.poster : m.poster,
                   title: m.name,
                   children: [
-                    Text(m.name, style: TextStyle(fontSize: isWide(context) ? 36 : 26, fontWeight: FontWeight.w900)),
+                    Text(m.name,
+                        maxLines: 4,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: isWide(context) ? (m.name.length > 40 ? 30 : 36) : (m.name.length > 40 ? 21 : 26),
+                            fontWeight: FontWeight.w900,
+                            height: 1.1,
+                            letterSpacing: -0.5)),
                     const SizedBox(height: 8),
                     _metaLine([
                       _year(i?.releaseDate ?? ''),
@@ -483,7 +490,14 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                       poster: s.poster,
                       title: s.name,
                       children: [
-                        Text(s.name, style: TextStyle(fontSize: wide ? 36 : 26, fontWeight: FontWeight.w900)),
+                        Text(s.name,
+                            maxLines: 4,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                fontSize: wide ? (s.name.length > 40 ? 30 : 36) : (s.name.length > 40 ? 21 : 26),
+                                fontWeight: FontWeight.w900,
+                                height: 1.1,
+                                letterSpacing: -0.5)),
                         const SizedBox(height: 8),
                         _metaLine([
                           _year(s.year.isNotEmpty ? s.year : (i?.releaseDate ?? '')),
@@ -551,7 +565,8 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                   if (seasons.isNotEmpty)
                     SliverToBoxAdapter(
                       child: Padding(
-                        padding: EdgeInsets.fromLTRB(wide ? 40 : 18, 14, wide ? 40 : 18, 4),
+                        // TV : aligné sous la colonne de texte (sous « Ma liste ») pour que ↓ arrive dessus
+                        padding: EdgeInsets.fromLTRB(wide ? (s.poster.isNotEmpty ? 238 : 40) : 18, 14, wide ? 40 : 18, 4),
                         child: Row(
                           children: [
                             if (seasons.length > 1)

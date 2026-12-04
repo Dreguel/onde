@@ -18,6 +18,10 @@ import 'package:onde/screens/details_screens.dart';
 import 'package:onde/screens/live_screen.dart';
 import 'package:onde/screens/profiles_screen.dart';
 import 'package:onde/screens/settings_screen.dart';
+import 'package:onde/screens/login_screen.dart';
+import 'package:onde/screens/home_screen.dart';
+import 'package:onde/core/launcher.dart';
+import 'package:onde/widgets/panels.dart';
 import 'package:onde/widgets/common.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -69,6 +73,42 @@ Future<void> _precache(WidgetTester tester) async {
 
 const phone = Device('phone', 393, 852, 2);
 const tv = Device('tv', 960, 540, 2);
+const se = Device('iphoneSE', 320, 568, 2);
+const ipad = Device('ipad', 820, 1180, 1.5);
+const ipadL = Device('ipadPaysage', 1180, 820, 1.5);
+const tv4k = Device('tv4k', 1920, 1080, 1);
+
+/// Écran de démonstration d'un panneau (comme dans le lecteur : audio / sous-titres)
+class _PanelDemo extends StatelessWidget {
+  final bool tracks;
+  const _PanelDemo({this.tracks = true});
+
+  @override
+  Widget build(BuildContext context) {
+    return Builder(builder: (ctx) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (tracks) {
+          showPanel(ctx, title: 'Audio et sous-titres', subtitle: 'Série 2 · S1 · É2', columns: true, sections: [
+            PanelSection('Audio', [
+              PanelOption(label: 'Français', sublabel: 'Dolby Digital Plus · 5.1', selected: true, onTap: () {}),
+              PanelOption(label: 'Français · VFQ', sublabel: 'AAC · Stéréo', onTap: () {}),
+              PanelOption(label: 'Anglais', sublabel: 'Dolby Digital · 5.1', onTap: () {}),
+            ]),
+            PanelSection('Sous-titres', [
+              PanelOption(label: 'Désactivés', selected: true, onTap: () {}),
+              PanelOption(label: 'Français', onTap: () {}),
+              PanelOption(label: 'Français · SDH', onTap: () {}),
+              PanelOption(label: 'Anglais', onTap: () {}),
+            ]),
+          ]);
+        } else {
+          Menus.movie(ctx, AppState.I.movies.firstWhere((m) => m.id == 1007));
+        }
+      });
+      return Container(color: const Color(0xFF1A2230));
+    });
+  }
+}
 
 Future<void> _shot(WidgetTester tester, Device d, String name, Widget? screen,
     {Future<void> Function()? before}) async {
@@ -123,6 +163,26 @@ void main() {
     await _shot(t, tv, '7_profils', const ProfilesScreen());
   });
 
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV panneau audio', (t) => _shot(t, tv, '8_panneau_audio', const _PanelDemo()));
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV menu options', (t) => _shot(t, tv, '9_menu_options', const _PanelDemo(tracks: false)));
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV 4K accueil', (t) => _shot(t, tv4k, '1_accueil', null,
+      before: () => keys(t, [LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.arrowRight])));
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'iPad accueil', (t) => _shot(t, ipad, '1_accueil', null));
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'iPad série', (t) => _shot(t, ipad, '2_serie',
+      SeriesDetailScreen(series: AppState.I.series.firstWhere((x) => x.id == 5002))));
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'iPad paysage accueil', (t) => _shot(t, ipadL, '1_accueil', null));
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'iPhone SE accueil', (t) => _shot(t, se, '1_accueil', null));
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'iPhone SE film', (t) => _shot(t, se, '2_film',
+      MovieDetailScreen(movie: AppState.I.movies.firstWhere((m) => m.id == 1007))));
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'Téléphone connexion', (t) => _shot(t, phone, '0_connexion', const LoginScreen()));
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'Téléphone panneau audio', (t) => _shot(t, phone, '8_panneau_audio', const _PanelDemo()));
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'Téléphone menu options', (t) => _shot(t, phone, '9_menu_options', const _PanelDemo(tracks: false)));
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'Téléphone saisons', (t) => _shot(t, phone, '10_saisons',
+      SeriesDetailScreen(series: AppState.I.series.firstWhere((x) => x.id == 5002)), before: () async {
+        await t.scrollUntilVisible(find.byType(CategoryButton), 250, scrollable: find.byType(Scrollable).first);
+        await t.tap(find.byType(CategoryButton).first);
+        await t.pump(const Duration(milliseconds: 600));
+      }));
   testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'Téléphone accueil', (t) => _shot(t, phone, '1_accueil', null));
   testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'Téléphone accueil (bas)', (t) => _shot(t, phone, '2_accueil_bas', null, before: () async {
         await t.drag(find.byType(Scrollable).first, const Offset(0, -600));

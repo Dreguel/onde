@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'dart:async';
 
 import '../core/app_state.dart';
+import '../core/epg_cache.dart';
 import '../core/theme.dart';
 import '../core/updater.dart';
 import '../widgets/common.dart';
@@ -37,6 +41,7 @@ class Shell extends StatefulWidget {
 
 class _ShellState extends State<Shell> {
   int tab = 0;
+  Timer? _daily;
   bool _scrolled = false; // la barre du haut devient opaque quand on fait défiler l'accueil
 
   @override
@@ -45,12 +50,33 @@ class _ShellState extends State<Shell> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!AppState.I.hasCatalog) AppState.I.loadCatalog();
     });
+    _scheduleDaily();
     // Vérifie s'il existe une nouvelle version (Android uniquement)
     if (Updater.supported) {
       Future.delayed(const Duration(seconds: 4), () {
         if (mounted) Updater.checkOnLaunch(context);
       });
     }
+  }
+
+  /// Recharge automatique des chaînes, films et séries chaque nuit à 1 h
+  /// (en plus de la mise à jour faite à chaque ouverture de l'appli).
+  void _scheduleDaily() {
+    _daily?.cancel();
+    final now = DateTime.now();
+    var next = DateTime(now.year, now.month, now.day, 1);
+    if (!next.isAfter(now)) next = next.add(const Duration(days: 1));
+    _daily = Timer(next.difference(now), () {
+      EpgCache.I.clear();
+      AppState.I.loadCatalog();
+      _scheduleDaily();
+    });
+  }
+
+  @override
+  void dispose() {
+    _daily?.cancel();
+    super.dispose();
   }
 
   Widget _page() {
@@ -106,6 +132,26 @@ class _ShellState extends State<Shell> {
               body: Stack(
                 children: [
                   Padding(padding: const EdgeInsets.only(left: _SideNav.collapsed), child: body),
+                  // Menu ouvert : voile dégradé sur le contenu (comme Netflix)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: ValueListenableBuilder<bool>(
+                        valueListenable: _SideNav.isOpen,
+                        builder: (context, o, child) => AnimatedOpacity(
+                          opacity: o ? 1 : 0,
+                          duration: const Duration(milliseconds: 260),
+                          child: const DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                stops: [0, 0.35, 0.8],
+                                colors: [Color(0xF208080E), Color(0xB308080E), Color(0x0008080E)],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                   Positioned(
                     left: 0,
                     top: 0,
@@ -205,12 +251,92 @@ class _SideNav extends StatefulWidget {
   final ValueChanged<int> onSelect;
   const _SideNav({required this.selected, required this.onSelect});
 
+  /// Menu ouvert ou non (pour le voile posé sur le contenu)
+  static final isOpen = ValueNotifier<bool>(false);
+
   @override
   State<_SideNav> createState() => _SideNavState();
 }
 
 class _SideNavState extends State<_SideNav> {
   bool open = false;
+  final _navNode = FocusNode(debugLabel: 'menu', canRequestFocus: false, skipTraversal: true);
+  final _itemNodes = List.generate(_items.length, (i) => FocusNode(debugLabel: 'menu-$i'));
+  FocusNode? _lastOutside; // dernier élément du contenu qui avait le focus
+  final _profileNode = FocusNode(debugLabel: 'menu-profil');
+
+  @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addListener(_track);
+  }
+
+  @override
+  void dispose() {
+    FocusManager.instance.removeListener(_track);
+    _navNode.dispose();
+    _profileNode.dispose();
+    for (final n in _itemNodes) {
+      n.dispose();
+    }
+    super.dispose();
+  }
+
+  void _track() {
+    final pf = FocusManager.instance.primaryFocus;
+    if (pf != null && !_navNode.hasFocus) _lastOutside = pf;
+  }
+
+  void _onFocusChange(bool f) {
+    if (f && !open) {
+      // On entre dans le menu : directement sur l'onglet actif
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final target = _itemNodes[widget.selected.clamp(0, _itemNodes.length - 1)];
+        if (mounted && _navNode.hasFocus && !target.hasFocus) {
+          final pf = FocusManager.instance.primaryFocus;
+          // Sauf si on vient de cliquer exprès sur le profil
+          if (pf?.debugLabel != 'menu-profil') target.requestFocus();
+        }
+      });
+    }
+    setState(() => open = f);
+    _SideNav.isOpen.value = f;
+  }
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent e) {
+    if (e is KeyDownEvent && e.logicalKey == LogicalKeyboardKey.arrowRight) {
+      _leave();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  /// Sort du menu : retour à l'élément du contenu qu'on avait quitté.
+  void _leave() {
+    final back = _lastOutside;
+    if (back != null && back.context != null && back.canRequestFocus) {
+      back.requestFocus();
+    } else {
+      _itemNodes[widget.selected].focusInDirection(TraversalDirection.right);
+    }
+  }
+
+  void _select(int i) {
+    final changed = i != widget.selected;
+    widget.onSelect(i);
+    if (!changed) {
+      _leave();
+      return;
+    }
+    _lastOutside = null;
+    // Une fois la nouvelle page construite, on place le focus dans son contenu
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      Future.delayed(const Duration(milliseconds: 80), () {
+        if (!mounted || !_navNode.hasFocus) return;
+        _itemNodes[i].focusInDirection(TraversalDirection.right);
+      });
+    });
+  }
 
   Widget _row({required Widget leading, required Widget label, bool selected = false}) {
     return SizedBox(
@@ -223,12 +349,21 @@ class _SideNavState extends State<_SideNav> {
             height: selected ? 22 : 0,
             decoration: BoxDecoration(color: C.accent, borderRadius: BorderRadius.circular(2)),
           ),
-          SizedBox(width: _SideNav.collapsed - 3, child: Center(child: leading)),
+          // 66 px : rentre aussi dans un élément focusable avec bordure (76 − 4 px de marge intérieure)
+          SizedBox(width: _SideNav.collapsed - 10, child: Center(child: leading)),
+          // Le libellé est mis en page sur 200 px puis découpé : la ligne garde la largeur réelle du menu
           Expanded(
-            child: AnimatedOpacity(
-              opacity: open ? 1 : 0,
-              duration: const Duration(milliseconds: 180),
-              child: label,
+            child: ClipRect(
+              child: OverflowBox(
+                alignment: Alignment.centerLeft,
+                minWidth: 0,
+                maxWidth: 200,
+                child: AnimatedOpacity(
+                  opacity: open ? 1 : 0,
+                  duration: const Duration(milliseconds: 180),
+                  child: Align(alignment: Alignment.centerLeft, child: label),
+                ),
+              ),
             ),
           ),
         ],
@@ -240,9 +375,9 @@ class _SideNavState extends State<_SideNav> {
   Widget build(BuildContext context) {
     final s = AppState.I;
     return Focus(
-      canRequestFocus: false,
-      skipTraversal: true,
-      onFocusChange: (f) => setState(() => open = f),
+      focusNode: _navNode,
+      onFocusChange: _onFocusChange,
+      onKeyEvent: _onKey,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 260),
         curve: Curves.easeOutCubic,
@@ -250,17 +385,12 @@ class _SideNavState extends State<_SideNav> {
         decoration: BoxDecoration(
           gradient: LinearGradient(
             colors: open
-                ? const [Color(0xF708080E), Color(0xE608080E)]
+                ? const [Color(0xFF08080E), Color(0xF508080E)]
                 : const [Color(0xFF0B0B13), Color(0xFF0B0B13)],
           ),
-          boxShadow: open ? const [BoxShadow(color: Color(0xCC000000), blurRadius: 60, spreadRadius: 20)] : const [],
         ),
         child: ClipRect(
-          child: OverflowBox(
-            alignment: Alignment.centerLeft,
-            minWidth: _SideNav.expanded,
-            maxWidth: _SideNav.expanded,
-            child: SafeArea(
+          child: SafeArea(
               right: false,
               child: FocusTraversalGroup(
                 child: Column(
@@ -279,6 +409,7 @@ class _SideNavState extends State<_SideNav> {
                     const SizedBox(height: 18),
                     Focusable(
                       key: const ValueKey('nav-profile'),
+                      focusNode: _profileNode,
                       onTap: s.askProfile,
                       radius: 12,
                       focusScale: 1.0,
@@ -295,7 +426,8 @@ class _SideNavState extends State<_SideNav> {
                         padding: const EdgeInsets.symmetric(vertical: 2),
                         child: _NavButton(
                           key: ValueKey('nav-$i'),
-                          onTap: () => widget.onSelect(i),
+                          focusNode: _itemNodes[i],
+                          onTap: () => _select(i),
                           child: _row(
                             selected: i == widget.selected,
                             leading: Icon(i == widget.selected ? _items[i].iconOn : _items[i].icon,
@@ -321,7 +453,6 @@ class _SideNavState extends State<_SideNav> {
                   ],
                 ),
               ),
-            ),
           ),
         ),
       ),
@@ -333,8 +464,8 @@ class _SideNavState extends State<_SideNav> {
 class _NavButton extends StatefulWidget {
   final Widget child;
   final VoidCallback onTap;
-  final bool autofocus;
-  const _NavButton({super.key, required this.child, required this.onTap, this.autofocus = false});
+  final FocusNode? focusNode;
+  const _NavButton({super.key, required this.child, required this.onTap, this.focusNode});
 
   @override
   State<_NavButton> createState() => _NavButtonState();
@@ -346,7 +477,7 @@ class _NavButtonState extends State<_NavButton> {
   @override
   Widget build(BuildContext context) {
     return FocusableActionDetector(
-      autofocus: widget.autofocus,
+      focusNode: widget.focusNode,
       onFocusChange: (f) => setState(() => focused = f),
       actions: {
         ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) {
@@ -359,7 +490,6 @@ class _NavButtonState extends State<_NavButton> {
         behavior: HitTestBehavior.opaque,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 160),
-          margin: const EdgeInsets.only(right: 14),
           decoration: BoxDecoration(
             color: focused ? Colors.white.withValues(alpha: 0.14) : Colors.transparent,
             borderRadius: const BorderRadius.horizontal(right: Radius.circular(12)),

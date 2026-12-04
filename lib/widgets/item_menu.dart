@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../core/theme.dart';
+import 'panels.dart';
 
 class MenuEntry {
   final IconData icon;
@@ -17,42 +17,14 @@ Future<void> showItemMenu(
   String subtitle = '',
   required List<MenuEntry> entries,
 }) {
-  return showModalBottomSheet(
-    context: context,
-    backgroundColor: C.surface,
-    showDragHandle: true,
-    constraints: const BoxConstraints(maxWidth: 560),
-    builder: (ctx) => SafeArea(
-      child: ListView(
-        shrinkWrap: true,
-        padding: const EdgeInsets.only(bottom: 12),
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-                if (subtitle.isNotEmpty)
-                  Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: C.muted)),
-              ],
-            ),
-          ),
-          for (var i = 0; i < entries.length; i++)
-            ListTile(
-              autofocus: i == 0,
-              leading: Icon(entries[i].icon, color: entries[i].danger ? C.danger : Colors.white),
-              title: Text(entries[i].label, style: TextStyle(color: entries[i].danger ? C.danger : null)),
-              onTap: () {
-                Navigator.pop(ctx);
-                entries[i].onTap();
-              },
-            ),
-        ],
-      ),
-    ),
+  return showPanel(
+    context,
+    title: title,
+    subtitle: subtitle,
+    sections: [
+      PanelSection('', [
+        for (final e in entries) PanelOption(label: e.label, icon: e.icon, danger: e.danger, onTap: e.onTap),
+      ]),
+    ],
   );
 }
