@@ -264,6 +264,28 @@ import java.io.File
 class MainActivity : FlutterActivity() {
     private var pendingPick: MethodChannel.Result? = null
 
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Téléphones / tablettes : fréquence d'affichage la plus haute (90 / 120 Hz) à la même résolution.
+        // Pas sur TV : changer de mode ferait clignoter l'écran (HDMI).
+        if (!isTv() && Build.VERSION.SDK_INT >= 23) {
+            try {
+                @Suppress("DEPRECATION")
+                val d = windowManager.defaultDisplay
+                val cur = d.mode
+                val best = d.supportedModes
+                    .filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }
+                    .maxByOrNull { it.refreshRate }
+                if (best != null && best.refreshRate > cur.refreshRate) {
+                    val p = window.attributes
+                    p.preferredDisplayModeId = best.modeId
+                    window.attributes = p
+                }
+            } catch (e: Exception) {
+            }
+        }
+    }
+
     // ---------- Sauvegarde (Téléchargements/UTOPIA, garde le fichier après désinstallation) ----------
     private fun ownBackup(name: String): Uri? {
         if (Build.VERSION.SDK_INT < 29) return null
@@ -609,6 +631,7 @@ def patch_ios():
         "\t</array>\n"
     )
     extra += (
+        "\t<key>CADisableMinimumFrameDurationOnPhone</key>\n\t<true/>\n"
         "\t<key>UIFileSharingEnabled</key>\n\t<true/>\n"
         "\t<key>LSSupportsOpeningDocumentsInPlace</key>\n\t<true/>\n"
     )

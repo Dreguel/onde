@@ -59,6 +59,7 @@ class UtopiaApp extends StatelessWidget {
     return MaterialApp(
       title: 'UTOPIA',
       debugShowCheckedModeBanner: false,
+      showPerformanceOverlay: AppState.I.perfOverlay,
       theme: buildTheme(),
       shortcuts: tvShortcuts,
       // Toucher en dehors d'un champ de texte ferme le clavier (iPhone notamment)

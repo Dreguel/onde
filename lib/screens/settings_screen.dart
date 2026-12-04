@@ -703,8 +703,8 @@ class _SectionBody extends StatelessWidget {
             icon: Icons.animation_rounded,
             title: "Image animée en haut de l'accueil",
             subtitle: s.lite ? 'Désactivée en mode léger (Performances)' : "Léger zoom lent sur l'image du titre sélectionné",
-            toggle: s.opt('animations', true) && !s.lite,
-            onTap: s.lite ? null : () => s.setOpt('animations', !s.opt('animations', true)),
+            toggle: s.animations,
+            onTap: s.lite ? null : () => s.setOpt('animations', !s.animations),
           ),
           _Row(
             icon: Icons.movie_filter_rounded,
@@ -881,6 +881,16 @@ class _SectionBody extends StatelessWidget {
               await s.setOpt('perf', v);
               rebuildEverything();
             }),
+          ),
+          _Row(
+            icon: Icons.monitor_heart_rounded,
+            title: "Afficher le compteur d'images",
+            subtitle: 'Deux courbes en haut de l\'écran : vertes = fluide, rouges = saccades. Pour vérifier la fluidité.',
+            toggle: s.perfOverlay,
+            onTap: () async {
+              await s.setOpt('perfOverlay', !s.perfOverlay);
+              rebuildEverything();
+            },
           ),
           const _Group('Stockage'),
           _Row(

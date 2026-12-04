@@ -161,7 +161,9 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     rebuildEverything();
   }
-  bool get animations => opt('animations', true) && !lite;
+  // Sur TV, l'image animée redessine tout l'écran en continu : désactivée par défaut
+  bool get animations => opt('animations', !Native.isTv) && !lite;
+  bool get perfOverlay => opt('perfOverlay', false);
   bool get trailers => opt('trailers', true);
   bool get trailerSound => opt('trailerSound', false);
   bool get badges => opt('badges', true);

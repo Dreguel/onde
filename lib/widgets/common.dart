@@ -51,6 +51,9 @@ class Focusable extends StatefulWidget {
   /// Dernier élément marqué « focus par défaut » : là où le menu TV envoie le focus en arrivant sur une page.
   static FocusNode? preferred;
 
+  /// Moment du dernier déplacement : si on enchaîne vite (touche maintenue), on ne fait plus d'animation.
+  static DateTime _lastMove = DateTime(2000);
+
   @override
   State<Focusable> createState() => _FocusableState();
 }
@@ -157,10 +160,14 @@ class _FocusableState extends State<Focusable> {
           setState(() => _focused = f);
           // Au doigt, on ne fait pas défiler la page toute seule (seulement à la télécommande)
           if (f && FocusManager.instance.highlightMode == FocusHighlightMode.traditional) {
+            final now = DateTime.now();
+            final rapid = now.difference(Focusable._lastMove) < const Duration(milliseconds: 170);
+            Focusable._lastMove = now;
+            // Navigation rapide : on saute directement (comme Netflix) ; sinon petit glissement court
             Scrollable.ensureVisible(
               context,
               alignment: widget.scrollAlignment,
-              duration: const Duration(milliseconds: 260),
+              duration: rapid ? Duration.zero : const Duration(milliseconds: 170),
               curve: Curves.easeOutCubic,
             );
           }
@@ -182,10 +189,10 @@ class _FocusableState extends State<Focusable> {
                   },
             child: AnimatedScale(
               scale: scale,
-              duration: Duration(milliseconds: _pressed ? 90 : 220),
-              curve: _pressed ? Curves.easeOut : Curves.easeOutBack,
+              duration: Duration(milliseconds: _pressed ? 80 : 150),
+              curve: Curves.easeOutCubic,
               child: AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
+                duration: const Duration(milliseconds: 120),
                 curve: Curves.easeOut,
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(widget.radius + 2),
