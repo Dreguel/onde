@@ -689,6 +689,7 @@ class _SectionBody extends StatelessWidget {
           MapEntry('categories', 'Lignes par catégorie'),
         ];
         final hidden = s.hiddenRails;
+        const tq = [MapEntry(0, 'Auto (720p)'), MapEntry(1, '480p'), MapEntry(2, '720p'), MapEntry(3, '1080p')];
         return [
           const _Group('Lignes affichées'),
           for (final r in rails)
@@ -720,6 +721,13 @@ class _SectionBody extends StatelessWidget {
             subtitle: 'Désactivé conseillé : tu peux toujours l\'activer avec le bouton 🔊',
             toggle: s.trailerSound,
             onTap: s.trailers ? () => s.setOpt('trailerSound', !s.trailerSound) : null,
+          ),
+          _Row(
+            icon: Icons.high_quality_rounded,
+            title: 'Qualité des bandes-annonces',
+            subtitle: 'Baisse-la si la bande-annonce saccade',
+            value: _label(tq, s.trailerQuality),
+            onTap: () => _pick(context, 'Qualité des bandes-annonces', tq, s.trailerQuality, (v) => s.setOpt('trailerQuality', v)),
           ),
         ];
 
