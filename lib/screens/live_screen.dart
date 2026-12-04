@@ -10,6 +10,7 @@ import '../core/models.dart';
 import '../core/sports.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
+import 'shell.dart';
 
 class LiveScreen extends StatefulWidget {
   const LiveScreen({super.key});
@@ -29,6 +30,9 @@ class _LiveScreenState extends State<LiveScreen> {
   List<MapEntry<String, String>> _cats = [];
   List<LiveChannel> _list = [];
 
+  // Sport : paquet ouvert (beIN Sports, Canal+…) ; null = liste des paquets
+  String? _pack, _lastPack;
+
   @override
   void initState() {
     super.initState();
@@ -36,10 +40,32 @@ class _LiveScreenState extends State<LiveScreen> {
     if (s.favorites.any((f) => f.startsWith('live:'))) {
       selected = '__fav';
     }
+    Shell.backHandler = _onBack;
+  }
+
+  /// Retour dans un paquet de Sport : on revient à la liste des paquets (au lieu du menu).
+  bool _onBack() {
+    if (!mounted || selected != '__sport' || _pack == null) return false;
+    _openPack(null);
+    return true;
+  }
+
+  void _openPack(String? pack) {
+    setState(() {
+      if (pack != null) _lastPack = pack;
+      _pack = pack;
+      _listKey = '';
+    });
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    // Le focus va sur la 1re chaîne du paquet, ou revient sur le paquet qu'on vient de quitter
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && isWide(context)) Focusable.preferred?.requestFocus();
+    });
   }
 
   @override
   void dispose() {
+    if (Shell.backHandler == _onBack) Shell.backHandler = null;
     _focused.dispose();
     _scroll.dispose();
     super.dispose();
@@ -65,7 +91,7 @@ class _LiveScreenState extends State<LiveScreen> {
 
   List<LiveChannel> _channels() {
     final s = AppState.I;
-    final key = '$selected|$filter|${s.catalogVersion}|${s.favorites.length}|${s.recentChannels.take(3).join(',')}';
+    final key = '$selected|$_pack|$filter|${s.catalogVersion}|${s.favorites.length}|${s.recentChannels.take(3).join(',')}';
     if (key == _listKey) return _list;
     _listKey = key;
     final all = _channelsFor();
@@ -88,6 +114,9 @@ class _LiveScreenState extends State<LiveScreen> {
       case '__recent':
         return s.recentChannels.map((id) => s.channelById[id]).whereType<LiveChannel>().toList();
       case '__sport':
+        if (_pack != null) {
+          return Sports.packs(s).where((p) => p.title == _pack).firstOrNull?.channels ?? const [];
+        }
         return Sports.of(s);
       default:
         return s.channels.where((c) => c.categoryId == selected).toList();
@@ -99,7 +128,10 @@ class _LiveScreenState extends State<LiveScreen> {
   }
 
   void _select(String id) {
-    setState(() => selected = id);
+    setState(() {
+      selected = id;
+      _pack = null;
+    });
     if (_scroll.hasClients) _scroll.jumpTo(0);
   }
 
@@ -127,38 +159,30 @@ class _LiveScreenState extends State<LiveScreen> {
         }
 
         final padding = EdgeInsets.fromLTRB(wide ? 16 : 12, 8, wide ? 16 : 12, 40);
-        // Sport : chaînes rangées par paquet (Canal+, beIN Sports…), pays par pays
-        final packs = selected == '__sport' && filter.isEmpty ? Sports.packs(AppState.I) : null;
+        // Sport : d'abord la liste des paquets (beIN Sports, Canal+…), un clic ouvre le paquet
+        final packs = selected == '__sport' && filter.isEmpty && _pack == null ? Sports.packs(AppState.I) : null;
         final Widget channelList;
-        if (list.isEmpty) {
+        if (packs != null && packs.isNotEmpty) {
+          channelList = ListView.builder(
+            controller: _scroll,
+            padding: padding,
+            itemExtent: 86,
+            itemCount: packs.length,
+            itemBuilder: (_, i) {
+              final p = packs[i];
+              return _PackRow(
+                pack: p,
+                autofocus: wide && (_lastPack == null ? i == 0 : p.title == _lastPack),
+                onTap: () => _openPack(p.title),
+              );
+            },
+          );
+        } else if (list.isEmpty) {
           channelList = EmptyState(
             Icons.live_tv_outlined,
             selected == '__fav'
                 ? "Pas encore de favoris.\nPendant une chaîne, appuie sur « Favori » pour l'ajouter ici."
                 : 'Aucune chaîne ici.',
-          );
-        } else if (packs != null) {
-          // Lignes : titre de pays (String), titre de paquet (SportPack) ou chaîne (int)
-          final rows = <Object>[];
-          var n = 0;
-          String? country;
-          for (final p in packs) {
-            if (p.country != country) rows.add(country = p.country);
-            rows.add(p);
-            for (var k = 0; k < p.channels.length; k++) {
-              rows.add(n++);
-            }
-          }
-          channelList = ListView.builder(
-            controller: _scroll,
-            padding: padding,
-            itemCount: rows.length,
-            itemBuilder: (_, i) {
-              final r = rows[i];
-              if (r is int) return SizedBox(height: 86, child: row(r));
-              if (r is SportPack) return _PackHeader(pack: r);
-              return _CountryHeader(r as String, first: i == 0);
-            },
           );
         } else {
           channelList = ListView.builder(
@@ -170,6 +194,39 @@ class _LiveScreenState extends State<LiveScreen> {
             itemBuilder: (_, i) => row(i),
           );
         }
+
+        // Dans un paquet : rappel du paquet ouvert et de la touche Retour
+        final shown = _pack == null || selected != '__sport'
+            ? channelList
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(wide ? 22 : 18, wide ? 14 : 2, 18, 0),
+                    child: Row(
+                      children: [
+                        if (!wide)
+                          IconButton(
+                            onPressed: () => _openPack(null),
+                            icon: const Icon(Icons.arrow_back_rounded, size: 20),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                        Flexible(
+                          child: Text(_pack!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                        ),
+                        if (wide) ...[
+                          const SizedBox(width: 12),
+                          const Text('Retour : tous les paquets', style: TextStyle(color: C.muted, fontSize: 12)),
+                        ],
+                      ],
+                    ),
+                  ),
+                  Expanded(child: channelList),
+                ],
+              );
 
         if (wide) {
           return Row(
@@ -207,7 +264,7 @@ class _LiveScreenState extends State<LiveScreen> {
                   ),
                 ),
               ),
-              Expanded(child: SafeArea(left: false, right: false, child: FocusTraversalGroup(child: channelList))),
+              Expanded(child: SafeArea(left: false, right: false, child: FocusTraversalGroup(child: shown))),
               if (MediaQuery.sizeOf(context).width >= 940)
                 SizedBox(width: 260, child: _InfoPanel(channel: _focused)),
             ],
@@ -225,7 +282,7 @@ class _LiveScreenState extends State<LiveScreen> {
                   Flexible(
                     flex: 3,
                     child: CategoryButton(
-                      label: current.value,
+                      label: selected == '__sport' && _pack != null ? 'Sport · $_pack' : current.value,
                       onTap: () async {
                         final counts = <String, int>{};
                         for (final c in AppState.I.channels) {
@@ -268,7 +325,7 @@ class _LiveScreenState extends State<LiveScreen> {
               child: Text('${list.length} chaîne${list.length > 1 ? 's' : ''}  ·  appui long = favori',
                   style: const TextStyle(color: C.muted, fontSize: 12)),
             ),
-            Expanded(child: channelList),
+            Expanded(child: shown),
           ],
         );
       },
@@ -408,42 +465,65 @@ class _InfoPanelState extends State<_InfoPanel> {
 }
 
 /// Ligne de chaîne : logo sur tuile, nom, programme en cours + avancement.
-class _CountryHeader extends StatelessWidget {
-  final String country;
-  final bool first;
-  const _CountryHeader(this.country, {this.first = false});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(6, first ? 4 : 22, 6, 2),
-      child: Text(country, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -0.3)),
-    );
-  }
-}
-
-class _PackHeader extends StatelessWidget {
+class _PackRow extends StatelessWidget {
   final SportPack pack;
-  const _PackHeader({required this.pack});
+  final bool autofocus;
+  final VoidCallback onTap;
+  const _PackRow({required this.pack, required this.autofocus, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
     final n = pack.channels.length;
+    final logo = pack.channels.firstWhere((c) => c.logo.isNotEmpty, orElse: () => pack.channels.first);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(6, 10, 6, 4),
-      child: Row(
-        children: [
-          Container(width: 3, height: 14, decoration: BoxDecoration(color: C.accent, borderRadius: BorderRadius.circular(2))),
-          const SizedBox(width: 8),
-          Flexible(
-            child: Text(pack.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Colors.white)),
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Focusable(
+        focusScale: 1.02,
+        radius: 14,
+        autofocus: autofocus,
+        onTap: onTap,
+        child: Container(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(colors: [Color(0xFF181824), Color(0xFF111119)]),
           ),
-          const SizedBox(width: 8),
-          Text('$n chaîne${n > 1 ? 's' : ''}', style: const TextStyle(fontSize: 12, color: C.muted)),
-        ],
+          padding: const EdgeInsets.fromLTRB(8, 8, 14, 8),
+          child: Row(
+            children: [
+              Container(
+                width: 96,
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFF2A2A3D), Color(0xFF1B1B28)],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                child: NetImage(logo.logo, fit: BoxFit.contain, label: pack.title, cacheWidth: 200),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(pack.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                    const SizedBox(height: 5),
+                    Text('$n chaîne${n > 1 ? 's' : ''}  ·  ${pack.countries.join(', ')}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: C.muted, fontSize: 13)),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_right_rounded, color: C.muted),
+            ],
+          ),
+        ),
       ),
     );
   }

@@ -21,6 +21,7 @@ import 'package:onde/screens/login_screen.dart';
 import 'package:onde/screens/profiles_screen.dart';
 import 'package:onde/screens/search_screen.dart';
 import 'package:onde/screens/settings_screen.dart';
+import 'package:onde/screens/shell.dart';
 import 'package:onde/widgets/common.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -58,7 +59,7 @@ void main() {
   // Chaque test repart du même catalogue (les tests peuvent modifier favoris / progression)
   setUp(setupCatalog);
 
-  test('catégorie Sport : paquets par pays FR → PT → UK → ES → autres, Canal+ incluse', () {
+  test('catégorie Sport : un paquet par bouquet (FR → PT → UK → ES → autres), Canal+ incluse', () {
     var id = 0;
     LiveChannel ch(String name, String cat) =>
         LiveChannel(id: ++id, name: name, logo: '', categoryId: cat, epgId: '', num: id, hasArchive: false, archiveDays: 0);
@@ -92,20 +93,20 @@ void main() {
       ch('Golden Retriever TV', 'sp'),
     ];
     final packs = sportPacks(list, cats);
-    final got = [for (final p in packs) '${p.country} · ${p.title} : ${p.channels.map((c) => c.name).join(', ')}'];
+    final got = [for (final p in packs) '${p.title} : ${p.channels.map((c) => c.name).join(', ')}'];
     expect(got, [
-      'France · Canal+ : FR | CANAL+ FHD, Canal+ Sport 360',
-      'France · beIN Sports : beIN Sports 1',
-      'France · RMC Sport : RMC Sport 1',
-      "France · L'Équipe : La Chaîne L'Équipe",
-      'Portugal · Sport TV : SPORT TV 1 HD',
-      'Portugal · Chaînes des clubs : Benfica TV',
-      'Royaume-Uni · Sky Sports : Sky Sports Main Event',
-      'Royaume-Uni · TNT Sports : TNT Sports 1',
-      'Espagne · Movistar Plus+ : Movistar LaLiga',
-      'Autres pays · beIN Sports : beIN Sports 1 HD',
-      'Autres pays · Sky Sport : DE: Sky Sport Bundesliga 1',
+      'Canal+ : FR | CANAL+ FHD, Canal+ Sport 360',
+      'beIN Sports : beIN Sports 1, beIN Sports 1 HD',
+      'RMC Sport : RMC Sport 1',
+      "L'Équipe : La Chaîne L'Équipe",
+      'Sport TV : SPORT TV 1 HD',
+      'Chaînes des clubs : Benfica TV',
+      'Sky Sports : Sky Sports Main Event',
+      'TNT Sports : TNT Sports 1',
+      'Movistar Plus+ : Movistar LaLiga',
+      'Sky Sport : DE: Sky Sport Bundesliga 1',
     ]);
+    expect(packs[1].countries, ['France', 'Autres pays']);
     expect(isCanalPlus('|FR| Canal Plus ᴴᴰ'), isTrue);
     expect(isCanalPlus('CANAL+ SÉRIES'), isFalse);
   });
@@ -136,6 +137,27 @@ void main() {
         await pumpScreen(tester, const LiveScreen());
         expect(find.textContaining('Chaîne'), findsWidgets);
       });
+
+      if (d.tv) {
+        testWidgets('direct : Sport → paquet beIN → retour aux paquets', (tester) async {
+          await setDevice(tester, d);
+          await pumpScreen(tester, const LiveScreen());
+          await tester.tap(find.text('Sport'));
+          await settle(tester);
+          expect(find.text('Canal+'), findsOneWidget);
+          expect(find.text('beIN Sports'), findsOneWidget);
+          expect(find.text('Sport TV'), findsOneWidget);
+          await tester.tap(find.text('beIN Sports'));
+          await settle(tester);
+          expect(find.text('beIN SPORTS 1 FHD'), findsWidgets);
+          expect(find.text('beIN SPORTS 2 FHD'), findsWidgets);
+          expect(find.text('RMC SPORT 1'), findsNothing);
+          expect(Shell.backHandler!(), isTrue);
+          await settle(tester);
+          expect(find.text('Canal+'), findsOneWidget);
+          expect(Shell.backHandler!(), isFalse);
+        });
+      }
 
       testWidgets('films + choix de catégorie', (tester) async {
         await setDevice(tester, d);
