@@ -123,6 +123,8 @@ class _CatalogScreenState extends State<CatalogScreen> {
             : GridView.builder(
                 controller: _scroll,
                 clipBehavior: Clip.none,
+                // Une rangée d'avance prête (images comprises) quand on descend
+                cacheExtent: 520,
                 padding: EdgeInsets.fromLTRB(wide ? 28 : 16, 12, wide ? 28 : 16, 40),
                 gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
                   maxCrossAxisExtent: pw + 16,

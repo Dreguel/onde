@@ -34,14 +34,16 @@ Future<void> main() async {
           child: const Icon(Icons.error_outline_rounded, color: C.muted, size: 20),
         );
 
-    // Limite la mémoire des images (les box TV ont peu de RAM)
-    PaintingBinding.instance.imageCache
-      ..maximumSize = 300
-      ..maximumSizeBytes = 80 << 20;
 
     MediaKit.ensureInitialized();
     await Native.init();
+    // Limite la mémoire des images (les box TV ont peu de RAM)
+    // (le plafond en nombre était atteint avant celui en Mo : les images repartaient au décodage)
+    PaintingBinding.instance.imageCache
+      ..maximumSize = 1000
+      ..maximumSizeBytes = (Native.lowEnd ? 90 : 160) << 20;
     await AppState.I.init();
+    FastPageTransitions.isLite = () => AppState.I.lite;
     SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
       statusBarIconBrightness: Brightness.light,

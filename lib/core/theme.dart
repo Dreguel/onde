@@ -48,12 +48,33 @@ void rebuildEverything() {
   WidgetsBinding.instance.rootElement?.visitChildren(visit);
 }
 
+/// Transition d'écran : zoom habituel, mais en mode léger l'écran apparaît / disparaît d'un coup
+/// (le zoom oblige les petites box à recopier tout l'écran à chaque image → à-coup à l'ouverture).
+class FastPageTransitions extends PageTransitionsBuilder {
+  const FastPageTransitions();
+
+  static bool Function() isLite = () => false;
+  static const _zoom = ZoomPageTransitionsBuilder();
+  static const _in = Threshold(0.0);
+  static const _out = Threshold(0.999);
+
+  @override
+  Widget buildTransitions<T>(PageRoute<T> route, BuildContext context, Animation<double> animation,
+      Animation<double> secondaryAnimation, Widget child) {
+    if (!isLite()) return _zoom.buildTransitions(route, context, animation, secondaryAnimation, child);
+    return FadeTransition(
+      opacity: CurvedAnimation(parent: animation, curve: _in, reverseCurve: _out),
+      child: child,
+    );
+  }
+}
+
 ThemeData buildTheme() {
   final base = ThemeData(brightness: Brightness.dark, useMaterial3: true, fontFamily: 'Inter');
   return base.copyWith(
     pageTransitionsTheme: const PageTransitionsTheme(builders: {
-      TargetPlatform.android: ZoomPageTransitionsBuilder(),
-      TargetPlatform.linux: ZoomPageTransitionsBuilder(),
+      TargetPlatform.android: FastPageTransitions(),
+      TargetPlatform.linux: FastPageTransitions(),
     }),
     listTileTheme: const ListTileThemeData(
       iconColor: Colors.white,
