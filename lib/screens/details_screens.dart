@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -7,7 +8,10 @@ import '../core/app_state.dart';
 import '../core/launcher.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
+import '../core/segments.dart';
+import '../core/tmdb.dart';
 import '../widgets/common.dart';
+import '../widgets/trailer.dart';
 
 /// En-tête commun. TV/tablette : image à droite, texte à gauche.
 /// Téléphone : grande image 16:9 en haut, contenu en dessous.
@@ -16,8 +20,9 @@ class _Header extends StatelessWidget {
   final String poster;
   final String title;
   final List<Widget> children;
+  final Widget? trailer; // bande-annonce posée par-dessus l'image
 
-  const _Header({required this.image, required this.poster, required this.title, required this.children});
+  const _Header({required this.image, required this.poster, required this.title, required this.children, this.trailer});
 
   @override
   Widget build(BuildContext context) {
@@ -29,7 +34,10 @@ class _Header extends StatelessWidget {
         children: [
           AspectRatio(
             aspectRatio: 16 / 10,
-            child: ShaderMask(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+            ShaderMask(
               // L'image se fond dans le fond d'ambiance
               shaderCallback: (r) => const LinearGradient(
                 begin: Alignment.topCenter,
@@ -74,6 +82,23 @@ class _Header extends StatelessWidget {
                 ],
               ),
             ),
+                if (trailer != null) ...[
+                  trailer!,
+                  const IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [Color(0x00000000), Color(0x00000000), C.bg],
+                          stops: [0, 0.6, 1],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
@@ -110,6 +135,38 @@ class _Header extends StatelessWidget {
             ),
           )),
         ),
+        if (trailer != null)
+          Positioned(
+            right: 0,
+            top: 0,
+            width: size.width * 0.7,
+            height: math.min(480, size.height * 0.85),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                trailer!,
+                const IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(colors: [C.bg, Color(0x0008080E)], stops: [0, 0.45]),
+                    ),
+                  ),
+                ),
+                const IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Color(0x0008080E), Color(0x0008080E), C.bg],
+                        stops: [0, 0.55, 1],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(40, 70, 40, 16),
@@ -277,11 +334,20 @@ class MovieDetailScreen extends StatefulWidget {
 class _MovieDetailScreenState extends State<MovieDetailScreen> {
   MovieInfo? info;
   bool loading = true;
+  String? trailer;
+  bool sound = AppState.I.trailerSound;
+  Timer? _trailerTimer;
 
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _trailerTimer?.cancel();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -291,6 +357,19 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
       if (mounted) setState(() => info = i);
     } catch (_) {}
     if (mounted) setState(() => loading = false);
+    _startTrailer();
+  }
+
+  /// Bande-annonce après 3 s sur la fiche (si activée dans les réglages).
+  Future<void> _startTrailer() async {
+    if (!trailersWanted) return;
+    final started = DateTime.now();
+    final id = await movieTrailer(widget.movie, info);
+    if (id == null || !mounted) return;
+    final wait = const Duration(seconds: 3) - DateTime.now().difference(started);
+    _trailerTimer = Timer(wait.isNegative ? Duration.zero : wait, () {
+      if (mounted && (ModalRoute.of(context)?.isCurrent ?? false)) setState(() => trailer = id);
+    });
   }
 
   @override
@@ -314,6 +393,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
               _Ambient(image: (i?.poster.isNotEmpty ?? false) ? i!.poster : m.poster),
               SingleChildScrollView(
                 child: _Header(
+                  trailer: trailer == null ? null : TrailerBackdrop(videoId: trailer!, sound: sound),
                   image: (i?.backdrop.isNotEmpty ?? false) ? i!.backdrop : (AppState.I.movieArt[m.id] ?? ''),
                   poster: (i?.poster.isNotEmpty ?? false) ? i!.poster : m.poster,
                   title: m.name,
@@ -368,6 +448,12 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                           label: 'Ma liste',
                           onTap: () => s.toggleFav(key),
                         ),
+                        if (trailer != null)
+                          _ActionIcon(
+                            icon: sound ? Icons.volume_up_rounded : Icons.volume_off_rounded,
+                            label: sound ? 'Couper le son' : 'Son',
+                            onTap: () => setState(() => sound = !sound),
+                          ),
                         if (pos > 0)
                           _ActionIcon(
                             icon: Icons.replay_rounded,
@@ -426,6 +512,21 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
   SeriesInfo? info;
   String? error;
   int? season;
+  String? trailer;
+  bool sound = AppState.I.trailerSound;
+  Timer? _trailerTimer;
+
+  Future<void> _startTrailer(SeriesInfo i) async {
+    if (!trailersWanted) return;
+    final started = DateTime.now();
+    final tmdb = Tmdb.available ? await Segments.tmdbFor(widget.series, infoTmdb: i.tmdb) : null;
+    final id = await seriesTrailer(tmdb ?? 0, i.trailer);
+    if (id == null || !mounted) return;
+    final wait = const Duration(seconds: 3) - DateTime.now().difference(started);
+    _trailerTimer = Timer(wait.isNegative ? Duration.zero : wait, () {
+      if (mounted && (ModalRoute.of(context)?.isCurrent ?? false)) setState(() => trailer = id);
+    });
+  }
 
   // Navigation télécommande : ↓ depuis les boutons = saison en cours, ↑ depuis les saisons = « Ma liste »
   final _favNode = FocusNode(debugLabel: 'ma-liste');
@@ -442,6 +543,7 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
 
   @override
   void dispose() {
+    _trailerTimer?.cancel();
     _favNode.dispose();
     for (final n in _seasonNodes.values) {
       n.dispose();
@@ -496,6 +598,7 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
         final next = _nextToWatch(i);
         season = next?.season ?? (i.seasons.keys.isEmpty ? null : (i.seasons.keys.toList()..sort()).first);
       });
+      _startTrailer(i);
     } catch (e) {
       if (mounted) setState(() => error = e.toString());
     }
@@ -551,6 +654,7 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                 slivers: [
                   SliverToBoxAdapter(
                     child: _Header(
+                      trailer: trailer == null ? null : TrailerBackdrop(videoId: trailer!, sound: sound),
                       image: (i?.backdrop.isNotEmpty ?? false) ? i!.backdrop : s.backdrop,
                       poster: s.poster,
                       title: s.name,
@@ -594,6 +698,12 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                                 label: 'Ma liste',
                                 onTap: () => st.toggleFav(key),
                               ),
+                              if (trailer != null)
+                                _ActionIcon(
+                                  icon: sound ? Icons.volume_up_rounded : Icons.volume_off_rounded,
+                                  label: sound ? 'Couper le son' : 'Son',
+                                  onTap: () => setState(() => sound = !sound),
+                                ),
                               if (inProgress)
                                 _ActionIcon(
                                   icon: Icons.remove_circle_outline_rounded,
