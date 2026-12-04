@@ -6,29 +6,36 @@ import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
 void main() {
   test('flux bande-annonce (diagnostic)', () async {
-    final yt = YoutubeExplode();
-    try {
-      final m = await yt.videos.streams
-          .getManifest('YoHD9XEInc0', ytClients: [YoutubeApiClient.androidVr, YoutubeApiClient.ios])
-          .timeout(const Duration(seconds: 20));
-      // ignore: avoid_print
-      print('DIAG videoOnly: ${m.videoOnly.map((s) => '${s.videoResolution.height}/${s.videoCodec}/${s.container}').join(', ')}');
-      // ignore: avoid_print
-      print('DIAG audio: ${m.audioOnly.length} hls: ${m.hls.length} muxed: ${m.muxed.length}');
-      final v = m.videoOnly.where((s) => s.container == StreamContainer.mp4 && s.videoCodec.startsWith('avc')).toList()
-        ..sort((a, b) => b.videoResolution.height.compareTo(a.videoResolution.height));
-      if (v.isNotEmpty) {
-        final c = HttpClient();
-        final r = await (await c.getUrl(v.first.url)).close();
-        // ignore: avoid_print
-        print('DIAG GET ${v.first.videoResolution.height}p → ${r.statusCode}');
-        c.close(force: true);
+    final clients = {
+      'androidVr': YoutubeApiClient.androidVr,
+      'ios': YoutubeApiClient.ios,
+      'androidSdkless': YoutubeApiClient.androidSdkless,
+      'tv': YoutubeApiClient.tv,
+      'safari': YoutubeApiClient.safari,
+    };
+    for (final id in ['dQw4w9WgXcQ', 'YoHD9XEInc0']) {
+      for (final e in clients.entries) {
+        final yt = YoutubeExplode();
+        try {
+          final m = await yt.videos.streams.getManifest(id, ytClients: [e.value]).timeout(const Duration(seconds: 20));
+          final v = m.videoOnly.where((s) => s.container == StreamContainer.mp4 && s.videoCodec.startsWith('avc')).toList()
+            ..sort((a, b) => b.videoResolution.height.compareTo(a.videoResolution.height));
+          var code = -1;
+          if (v.isNotEmpty) {
+            final c = HttpClient();
+            final r = await (await c.getUrl(v.first.url)).close();
+            code = r.statusCode;
+            c.close(force: true);
+          }
+          // ignore: avoid_print
+          print('DIAG $id ${e.key}: video ${m.videoOnly.length} avc ${v.isEmpty ? '-' : v.first.videoResolution.height} audio ${m.audioOnly.length} hls ${m.hls.length} muxed ${m.muxed.length} GET $code');
+        } catch (err) {
+          // ignore: avoid_print
+          print('DIAG $id ${e.key}: erreur ${err.toString().split('\n').first}');
+        } finally {
+          yt.close();
+        }
       }
-    } catch (e) {
-      // ignore: avoid_print
-      print('DIAG erreur: $e');
-    } finally {
-      yt.close();
     }
-  }, timeout: const Timeout(Duration(seconds: 60)));
+  }, timeout: const Timeout(Duration(seconds: 240)));
 }
