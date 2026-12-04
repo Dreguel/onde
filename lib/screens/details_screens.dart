@@ -791,9 +791,6 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                                           Text(season == 0 ? 'Bonus' : 'Saison $season',
                                               style: const TextStyle(
                                                   color: Colors.black, fontWeight: FontWeight.w800, fontSize: 14.5)),
-                                          const SizedBox(width: 6),
-                                          Text('sur ${seasons.where((n) => n > 0).length}',
-                                              style: const TextStyle(color: Colors.black54, fontSize: 13)),
                                           const SizedBox(width: 4),
                                           const Icon(Icons.expand_more_rounded, color: Colors.black, size: 22),
                                         ],

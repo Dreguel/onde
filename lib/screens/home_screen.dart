@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../core/app_state.dart';
 import '../core/badges.dart';
+import '../core/errors.dart';
 import '../core/tmdb.dart';
 import '../core/launcher.dart';
 import '../core/models.dart';
@@ -116,10 +117,12 @@ class _HomeScreenState extends State<HomeScreen> {
         if (x != null && !series.contains(x)) series.add(x);
         if (series.length == 10) break;
       }
+      ErrorLog.add('Top 10 : ${tm.length} films / ${ts.length} séries chez TMDB, '
+          '${movies.length} films / ${series.length} séries trouvés sur ton serveur', null, where: 'info');
       if (!mounted) return;
       setState(() {
-        topMovies = movies.length >= 3 ? movies : [];
-        topSeries = series.length >= 3 ? series : [];
+        topMovies = movies;
+        topSeries = series;
       });
     } catch (_) {}
   }

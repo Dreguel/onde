@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_state.dart';
+import 'errors.dart';
 import 'models.dart';
 
 /// Un titre renvoyé par TMDB.
@@ -34,11 +35,20 @@ class Tmdb {
   static void reset() => _mem.clear();
 
   static Future<Map<String, dynamic>?> _get(String path, [Map<String, String> q = const {}]) async {
-    if (key.isEmpty) return null;
-    final uri = Uri.https('api.themoviedb.org', '/3$path', {'api_key': key, ...q});
+    final k = key.trim();
+    if (k.isEmpty) return null;
+    // Accepte la « clé d'API » (v3) comme le « jeton d'accès en lecture » (long, commence par eyJ)
+    final bearer = k.startsWith('eyJ') || k.length > 60;
+    final uri = Uri.https('api.themoviedb.org', '/3$path', {if (!bearer) 'api_key': k, ...q});
     try {
-      final r = await http.get(uri).timeout(const Duration(seconds: 8));
-      if (r.statusCode != 200) return null;
+      final r = await http.get(uri, headers: {
+        if (bearer) 'Authorization': 'Bearer $k',
+        'Accept': 'application/json',
+      }).timeout(const Duration(seconds: 8));
+      if (r.statusCode != 200) {
+        ErrorLog.add('TMDB : erreur ${r.statusCode}${r.statusCode == 401 ? ' (clé refusée)' : ''}', null, where: 'tmdb');
+        return null;
+      }
       final j = jsonDecode(utf8.decode(r.bodyBytes));
       return j is Map<String, dynamic> ? j : null;
     } catch (_) {
@@ -70,7 +80,7 @@ class Tmdb {
     } catch (_) {}
     final items = <TmdbItem>[];
     // Deux pages : plus de chances de trouver 10 titres disponibles sur ton serveur
-    for (final page in ['1', '2']) {
+    for (final page in ['1', '2', '3']) {
       final j = await _get('/trending/$type/week', {'language': 'fr-FR', 'page': page});
       for (final r in (j?['results'] as List?) ?? const []) {
         if (r is! Map) continue;
@@ -133,7 +143,7 @@ const _accents = {
 
 // Préfixes de serveurs IPTV : « |FR| », « [VF] », « FR - », « 4K: », « NF - »…
 final _prefix = RegExp(
-    r'^\s*(\|[^|]{1,8}\|\s*|\[[^\]]{1,10}\]\s*|(fr|en|es|de|it|pt|ar|tr|nl|pl|ru|uk|us|be|ca|ch|vf|vo|vff|vfq|vost|vostfr|multi|4k|hd|fhd|uhd|sd|nf|amz|dnp|nflx|top)\s*[-:|»]\s+)+',
+    r'^\s*(\|[^|]{1,8}\|\s*|\[[^\]]{1,10}\]\s*|(fr|en|es|de|it|pt|ar|tr|nl|pl|ru|uk|us|be|ca|ch|vf|vo|vff|vfq|vost|vostfr|multi|4k|hd|fhd|uhd|sd|nf|amz|dnp|nflx|top)\s*[-:|»]\s*)+',
     caseSensitive: false);
 final _brackets = RegExp(r'[\(\[\{][^\)\]\}]*[\)\]\}]');
 final _year = RegExp(r'\b(19|20)\d{2}\b');
@@ -201,8 +211,17 @@ class TitleIndex {
     return f;
   }
 
+  static final _article = RegExp(r'^(the|le|la|les|l|un|une) ');
+
   static T? _match<T>(TmdbItem it, Map<String, List<int>> idx, List<T> list, String Function(T) name) {
-    for (final key in {normTitle(it.title), normTitle(it.original)}) {
+    final exact = <String>{};
+    for (final t in [it.title, it.original]) {
+      final k = normTitle(t);
+      if (k.isEmpty) continue;
+      exact.add(k);
+      exact.add(k.replaceFirst(_article, ''));
+    }
+    for (final key in exact) {
       final hits = idx[key];
       if (hits == null || hits.isEmpty) continue;
       // Plusieurs versions : on préfère celle avec la bonne année
@@ -212,6 +231,17 @@ class TitleIndex {
         }
       }
       if (hits.first < list.length) return list[hits.first];
+    }
+    // Titre sans sous-titre (« Dune : Deuxième partie » → « dune ») : seulement si l'année colle
+    if (it.year.isNotEmpty) {
+      for (final t in [it.title, it.original]) {
+        final i = t.indexOf(':');
+        if (i <= 0) continue;
+        final hits = idx[normTitle(t.substring(0, i))];
+        for (final h in hits ?? const <int>[]) {
+          if (h < list.length && name(list[h]).contains(it.year)) return list[h];
+        }
+      }
     }
     return null;
   }
