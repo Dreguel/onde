@@ -62,6 +62,22 @@ class _HomeScreenState extends State<HomeScreen> {
           if (n != action && n.canRequestFocus && n.context != null) n
       ];
 
+  DateTime _lastRail = DateTime(2000);
+
+  void _showRail(String id) {
+    final ctx = _railNode(id).context;
+    if (ctx == null) return;
+    final now = DateTime.now();
+    final rapid = now.difference(_lastRail) < const Duration(milliseconds: 200);
+    _lastRail = now;
+    Scrollable.ensureVisible(
+      ctx,
+      alignment: 0,
+      duration: rapid || AppState.I.lite ? Duration.zero : const Duration(milliseconds: 200),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
   bool _goRail(int k, int dir, List<Rail> rails, List<String> ids) {
     if (k < 0 || k >= rails.length) return true; // plus de ligne : on reste où on est (au lieu de partir dans le menu)
     final cards = _cardsOf(ids[k], rails[k].actionNode);
@@ -421,7 +437,11 @@ class _HomeScreenState extends State<HomeScreen> {
                                 key: ValueKey(ids[i]),
                                 focusNode: _railNode(ids[i]),
                                 onKeyEvent: (_, e) => _railKey(i, e, tvRails, ids),
-                                child: tvRails[i],
+                                // Ligne atteinte : on la cale en haut, titre compris (jamais coupé)
+                                onFocusChange: (f) {
+                                  if (f) _showRail(ids[i]);
+                                },
+                                child: NearestScrollOnly(child: tvRails[i]),
                               ),
                           ],
                         );
@@ -620,7 +640,13 @@ class _SpotInfo extends StatelessWidget {
       builder: (context, sp, _) {
         if (sp == null) return const SizedBox.shrink();
         final w = MediaQuery.sizeOf(context).width;
-        return AnimatedSwitcher(
+        return LayoutBuilder(builder: (context, box) {
+        // Petite hauteur (box 1080p, texte agrandi…) : moins de lignes, pour ne jamais
+        // déborder sur le titre de la première ligne
+        final h = box.maxHeight / MediaQuery.textScalerOf(context).scale(1);
+        final titleLines = h >= 240 ? 2 : 1;
+        final plotLines = h >= 300 ? 3 : h >= 260 ? 2 : h >= 220 ? 1 : 0;
+        return ClipRect(child: AnimatedSwitcher(
           duration: const Duration(milliseconds: 300),
           transitionBuilder: (child, a) => FadeTransition(
             opacity: a,
@@ -646,7 +672,7 @@ class _SpotInfo extends StatelessWidget {
                     const SizedBox(height: 6),
                     Text(
                       sp.title,
-                      maxLines: 2,
+                      maxLines: titleLines,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w900, height: 1.05, letterSpacing: -0.8),
                     ),
@@ -668,10 +694,10 @@ class _SpotInfo extends StatelessWidget {
                         ),
                       ),
                     ],
-                    if (sp.plot.isNotEmpty) ...[
+                    if (sp.plot.isNotEmpty && plotLines > 0) ...[
                       const SizedBox(height: 10),
                       Text(sp.plot,
-                          maxLines: 3,
+                          maxLines: plotLines,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(color: Color(0xFFA9A9B8), fontSize: 13.5, height: 1.4)),
                     ],
@@ -680,7 +706,8 @@ class _SpotInfo extends StatelessWidget {
               ),
             ),
           ),
-        );
+        ));
+        });
       },
     );
   }
