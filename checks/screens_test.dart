@@ -222,6 +222,7 @@ void main() {
           }
           // Menu d'options par appui long sur une vignette « Continuer à regarder »
           final card = find.text('S1 · É2  $longTitle');
+          await tester.scrollUntilVisible(card, 200, scrollable: find.byType(Scrollable).first);
           await tester.ensureVisible(card);
           // La barre du haut est transparente sur l'accueil : on redescend un peu
           await tester.drag(find.byType(Scrollable).first, const Offset(0, 220));

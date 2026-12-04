@@ -91,7 +91,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ValueChanged<bool>? spotOn(_Spot Function() make) =>
             wide ? (f) { if (f) _spot.value = make(); } : null;
 
-        final align = wide ? 0.06 : 0.5;
+        final align = wide ? 0.18 : 0.5;
         Widget moviePoster(Movie m, {bool autofocus = false}) => PosterCard(
               width: pw,
               autofocus: autofocus,
@@ -666,7 +666,7 @@ class _Hero extends StatelessWidget {
       final cardW = math.min(math.min(size.width * 0.8, 360.0), size.height * 0.6 / 1.32);
       final cardH = cardW * 1.32;
       return SizedBox(
-        height: top + cardH + 24,
+        height: top + cardH + 40,
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -692,7 +692,7 @@ class _Hero extends StatelessWidget {
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(18),
                     border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
-                    boxShadow: const [BoxShadow(color: Color(0x99000000), blurRadius: 30, offset: Offset(0, 16))],
+                    boxShadow: const [BoxShadow(color: Color(0x80000000), blurRadius: 24, spreadRadius: -4, offset: Offset(0, 10))],
                   ),
                   clipBehavior: Clip.antiAlias,
                   child: Stack(
@@ -716,6 +716,14 @@ class _Hero extends StatelessWidget {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
+                            Text(
+                              title,
+                              textAlign: TextAlign.center,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, height: 1.05, letterSpacing: -0.5),
+                            ),
+                            const SizedBox(height: 6),
                             Text(meta,
                                 textAlign: TextAlign.center,
                                 style: const TextStyle(color: Colors.white70, fontSize: 12.5, fontWeight: FontWeight.w600)),
