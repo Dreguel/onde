@@ -56,7 +56,7 @@ class _ShellState extends State<Shell> {
     });
     _scheduleDaily();
     // Vérifie s'il existe une nouvelle version (Android uniquement)
-    if (Updater.supported) {
+    if (Updater.supported && AppState.I.autoUpdate) {
       Future.delayed(const Duration(seconds: 4), () {
         if (mounted) Updater.checkOnLaunch(context);
       });
@@ -67,8 +67,10 @@ class _ShellState extends State<Shell> {
   /// (en plus de la mise à jour faite à chaque ouverture de l'appli).
   void _scheduleDaily() {
     _daily?.cancel();
+    final hour = AppState.I.refreshHour;
+    if (hour < 0) return;
     final now = DateTime.now();
-    var next = DateTime(now.year, now.month, now.day, 1);
+    var next = DateTime(now.year, now.month, now.day, hour);
     if (!next.isAfter(now)) next = next.add(const Duration(days: 1));
     _daily = Timer(next.difference(now), () {
       EpgCache.I.clear();
@@ -522,7 +524,7 @@ class _SideNavState extends State<_SideNav> {
                       leading: const BrandLogo(size: 30, withText: false),
                       label: ShaderMask(
                         shaderCallback: (r) =>
-                            const LinearGradient(colors: [C.accent2, C.accent, C.pink]).createShader(r),
+                            LinearGradient(colors: [C.accent2, C.accent, C.pink]).createShader(r),
                         child: const Text('UTOPIA',
                             style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, letterSpacing: 2.5, color: Colors.white)),
                       ),

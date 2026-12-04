@@ -6,6 +6,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'errors.dart';
+import 'native.dart';
+import 'theme.dart';
 import 'models.dart';
 import 'xtream_api.dart';
 
@@ -81,6 +83,153 @@ class AppState extends ChangeNotifier {
   int fitMode = 0; // format d'image du lecteur
   List<String> searchHistory = [];
 
+  // ---------------- Réglages « options » (stockés sous opt.*) ----------------
+  bool opt(String key, bool def) => _prefs.getBool('opt.$key') ?? def;
+  int optInt(String key, int def) => _prefs.getInt('opt.$key') ?? def;
+  String optStr(String key, String def) => _prefs.getString('opt.$key') ?? def;
+
+  Future<void> setOpt(String key, Object value, {bool refilter = false}) async {
+    if (value is bool) await _prefs.setBool('opt.$key', value);
+    if (value is int) await _prefs.setInt('opt.$key', value);
+    if (value is String) await _prefs.setString('opt.$key', value);
+    if (refilter) _applyFilter();
+    notifyListeners();
+  }
+
+  /// Force un rafraîchissement des écrans.
+  void touch() => notifyListeners();
+
+  // ---------------- Séries déjà vues (badge « Nouvel épisode ») ----------------
+  Map<int, int>? _seen;
+  Map<int, int> get seriesSeen {
+    if (_seen != null) return _seen!;
+    try {
+      final raw = _prefs.getString('seriesSeen');
+      _seen = raw == null ? {} : Map<String, dynamic>.from(jsonDecode(raw)).map((k, v) => MapEntry(int.parse(k), asInt(v)));
+    } catch (_) {
+      _seen = {};
+    }
+    return _seen!;
+  }
+
+  void _saveSeen() => _prefs.setString('seriesSeen', jsonEncode(seriesSeen.map((k, v) => MapEntry('$k', v))));
+
+  /// Appelé à l'ouverture d'une série : ses épisodes actuels sont « vus ».
+  void markSeriesSeen(Series x) {
+    if (x.lastModified <= 0 || seriesSeen[x.id] == x.lastModified) return;
+    seriesSeen[x.id] = x.lastModified;
+    _saveSeen();
+  }
+
+  bool hasNewEpisodes(Series x) {
+    final seen = seriesSeen[x.id];
+    return seen != null && x.lastModified > seen;
+  }
+
+  /// Séries suivies (en cours ou dans Ma liste) sans référence : on prend l'état actuel comme point de départ.
+  void initSeenBaseline() {
+    var changed = false;
+    final followed = {
+      for (final v in progress.values)
+        if (v['seriesId'] != null) asInt(v['seriesId']),
+      for (final f in favorites)
+        if (f.startsWith('series:')) int.tryParse(f.substring(7)) ?? 0,
+    };
+    for (final x in series) {
+      if (followed.contains(x.id) && !seriesSeen.containsKey(x.id) && x.lastModified > 0) {
+        seriesSeen[x.id] = x.lastModified;
+        changed = true;
+      }
+    }
+    if (changed) _saveSeen();
+  }
+
+  /// Replanifie la recharge automatique (fourni par l'écran principal).
+  VoidCallback? rescheduleRefresh;
+
+  /// Appareil peu puissant (détecté au lancement) : réglages allégés par défaut.
+  bool lowEndDevice = false;
+
+  /// 0 = automatique, 1 = léger (fluidité max), 2 = qualité max
+  int get perfMode => optInt('perf', 0);
+  bool get lite => perfMode == 1 || (perfMode == 0 && lowEndDevice);
+
+  int get themeIndex => optInt('theme', 0);
+  Future<void> setTheme(int i) async {
+    await _prefs.setInt('opt.theme', i);
+    C.applyTheme(i);
+    notifyListeners();
+    rebuildEverything();
+  }
+  bool get animations => opt('animations', true) && !lite;
+  bool get trailers => opt('trailers', true);
+  bool get trailerSound => opt('trailerSound', false);
+  bool get badges => opt('badges', true);
+  bool get autoNext => opt('autoNext', true);
+  int get autoNextDelay => optInt('autoNextDelay', 10);
+  /// 0 = bouton « Passer », 1 = passer automatiquement, 2 = désactivé
+  int get skipMode => optInt('skipMode', 0);
+  int get seekStep => optInt('seekStep', 10);
+  bool get zapping => opt('zapping', true);
+  bool get zapInvert => opt('zapInvert', false);
+  /// 0 = numéro du serveur, 1 = alphabétique
+  int get channelSort => optInt('channelSort', 0);
+  int get subSize => optInt('subSize', 100);
+  bool get subBackground => opt('subBackground', false);
+  /// Heure de la recharge automatique du catalogue (-1 = jamais)
+  int get refreshHour => optInt('refreshHour', 1);
+  bool get autoUpdate => opt('autoUpdate', true);
+  bool get clock24 => opt('clock', true);
+  String get pin => optStr('pin', '');
+  bool get backupEnabled => opt('backup', false);
+  bool get backupAuto => opt('backupAuto', false);
+  String get tmdbKeyCustom => optStr('tmdbKey', '');
+
+  /// Lignes de l'accueil masquées (identifiants : continue, top10, mychannels, recents, mylist, newmovies, newseries, newepisodes, categories)
+  Set<String> get hiddenRails => (_prefs.getStringList('opt.hiddenRails') ?? []).toSet();
+  Future<void> setRailHidden(String id, bool hidden) async {
+    final h = hiddenRails;
+    hidden ? h.add(id) : h.remove(id);
+    await _prefs.setStringList('opt.hiddenRails', h.toList());
+    notifyListeners();
+  }
+
+  /// Catégories masquées par l'utilisateur (« live:ID », « vod:ID », « series:ID »).
+  Set<String> get hiddenCats => (_prefs.getStringList('opt.hiddenCats') ?? []).toSet();
+  Future<void> setCatHidden(String key, bool hidden) async {
+    final h = hiddenCats;
+    hidden ? h.add(key) : h.remove(key);
+    await _prefs.setStringList('opt.hiddenCats', h.toList());
+    _applyFilter();
+    notifyListeners();
+  }
+
+  /// Toutes les catégories (y compris masquées), pour l'écran de réglage.
+  List<XCategory> allCats(String type) =>
+      (type == 'live' ? _raw.liveCats : type == 'vod' ? _raw.vodCats : _raw.seriesCats) ?? const [];
+
+  /// Toutes les préférences (sauvegarde).
+  Map<String, Object> exportPrefs() => {
+        for (final k in _prefs.getKeys())
+          if (_prefs.get(k) != null) k: _prefs.get(k)!,
+      };
+
+  Future<void> importPrefs(Map<String, dynamic> data) async {
+    for (final e in data.entries) {
+      final v = e.value;
+      if (v is bool) await _prefs.setBool(e.key, v);
+      if (v is int) await _prefs.setInt(e.key, v);
+      if (v is double) await _prefs.setDouble(e.key, v);
+      if (v is String) await _prefs.setString(e.key, v);
+      if (v is List) await _prefs.setStringList(e.key, v.map((x) => '$x').toList());
+    }
+    _art = null;
+    _seen = null;
+    await init();
+    _clearCatalog();
+    notifyListeners();
+  }
+
   // Profils
   List<Profile> profiles = [];
   late Profile profile;
@@ -125,6 +274,8 @@ class AppState extends ChangeNotifier {
     hwDecode = _prefs.getBool('hwDecode') ?? true;
     hideAdult = _prefs.getBool('hideAdult') ?? true;
     fitMode = _prefs.getInt('fitMode') ?? 0;
+    C.applyTheme(themeIndex);
+    lowEndDevice = Native.lowEnd;
     searchHistory = _prefs.getStringList('searchHistory') ?? [];
     _loadProfiles();
     final lastId = _prefs.getString('currentAccount');
@@ -290,15 +441,22 @@ class AppState extends ChangeNotifier {
   }
 
   void _applyFilter() {
- final hide = hideAdult || profile.kids;
-    Set<String> adult(List<XCategory>? cats) =>
-        hide ? (cats ?? []).where((c) => _adultRe.hasMatch(c.name)).map((c) => c.id).toSet() : <String>{};
-    final aLive = adult(_raw.liveCats), aVod = adult(_raw.vodCats), aSer = adult(_raw.seriesCats);
+    final hide = hideAdult || profile.kids;
+    final mine = hiddenCats;
+    Set<String> adult(List<XCategory>? cats, String type) => {
+          for (final c in cats ?? const <XCategory>[])
+            if ((hide && _adultRe.hasMatch(c.name)) || mine.contains('$type:${c.id}')) c.id,
+        };
+    final aLive = adult(_raw.liveCats, 'live'), aVod = adult(_raw.vodCats, 'vod'), aSer = adult(_raw.seriesCats, 'series');
     liveCats = (_raw.liveCats ?? []).where((c) => !aLive.contains(c.id)).toList();
     vodCats = (_raw.vodCats ?? []).where((c) => !aVod.contains(c.id)).toList();
     seriesCats = (_raw.seriesCats ?? []).where((c) => !aSer.contains(c.id)).toList();
-    channels = (_raw.live ?? []).where((c) => !aLive.contains(c.categoryId)).toList()
-      ..sort((x, y) => (x.num == 0 ? 1 << 30 : x.num).compareTo(y.num == 0 ? 1 << 30 : y.num));
+    channels = (_raw.live ?? []).where((c) => !aLive.contains(c.categoryId)).toList();
+    if (optInt('channelSort', 0) == 1) {
+      channels.sort((x, y) => x.name.toLowerCase().compareTo(y.name.toLowerCase()));
+    } else {
+      channels.sort((x, y) => (x.num == 0 ? 1 << 30 : x.num).compareTo(y.num == 0 ? 1 << 30 : y.num));
+    }
     movies = (_raw.movies ?? []).where((m) => !aVod.contains(m.categoryId)).toList();
     series = (_raw.series ?? []).where((s) => !aSer.contains(s.categoryId)).toList();
     channelById = {for (final c in channels) c.id: c};

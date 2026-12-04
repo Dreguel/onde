@@ -105,7 +105,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               padding: const EdgeInsets.all(16),
                               child: Row(
                                 children: [
-                                  const CircleAvatar(
+                                  CircleAvatar(
                                     backgroundColor: C.accent,
                                     child: Icon(Icons.live_tv_rounded, color: Colors.white),
                                   ),
@@ -221,7 +221,7 @@ class _Logo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ShaderMask(
-      shaderCallback: (r) => const LinearGradient(colors: [C.accent2, C.accent, C.pink]).createShader(r),
+      shaderCallback: (r) => LinearGradient(colors: [C.accent2, C.accent, C.pink]).createShader(r),
       child: const Text(
         'UTOPIA',
         textAlign: TextAlign.center,

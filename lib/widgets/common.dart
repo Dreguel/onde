@@ -4,6 +4,8 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../core/app_state.dart';
+import '../core/badges.dart';
 import '../core/theme.dart';
 import 'panels.dart';
 
@@ -191,7 +193,7 @@ class _FocusableState extends State<Focusable> {
                     color: focusVisible && widget.showBorder ? Colors.white.withValues(alpha: 0.95) : Colors.transparent,
                     width: 2,
                   ),
-                  boxShadow: focusVisible
+                  boxShadow: focusVisible && !AppState.I.lite
                       ? const [BoxShadow(color: Color(0x8C000000), blurRadius: 14, offset: Offset(0, 6))]
                       : const [],
                 ),
@@ -304,7 +306,8 @@ class AmbientBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (image.isEmpty) return const SizedBox.shrink();
+    // Mode léger : pas de fond d'ambiance (moins de travail pour le GPU des petites box)
+    if (image.isEmpty || AppState.I.lite) return const SizedBox.shrink();
     return IgnorePointer(
       child: RepaintBoundary(child: NetImage(image, cacheWidth: 48, fit: BoxFit.cover, opacity: opacity)),
     );
@@ -359,6 +362,7 @@ class PosterCard extends StatelessWidget {
   final bool watched;
   final ValueChanged<bool>? onFocus;
   final double scrollAlignment;
+  final Tag? tag;
 
   const PosterCard({
     super.key,
@@ -373,6 +377,7 @@ class PosterCard extends StatelessWidget {
     this.watched = false,
     this.onFocus,
     this.scrollAlignment = 0.5,
+    this.tag,
   });
 
   @override
@@ -408,8 +413,23 @@ class PosterCard extends StatelessWidget {
                       NetImage(image, label: title, cacheWidth: 360),
                       if (badge.isNotEmpty)
                         Positioned(top: 7, right: 7, child: GlassBadge(child: Text(badge))),
+                      if (tag != null)
+                        Positioned(
+                          left: 0,
+                          bottom: progress != null && progress! > 0 ? 16 : 10,
+                          child: Container(
+                            padding: const EdgeInsets.fromLTRB(7, 3, 8, 3),
+                            decoration: BoxDecoration(
+                              color: tag!.bg,
+                              borderRadius: const BorderRadius.horizontal(right: Radius.circular(6)),
+                            ),
+                            child: Text(tag!.text,
+                                style: TextStyle(
+                                    color: tag!.fg, fontSize: 9.5, fontWeight: FontWeight.w900, letterSpacing: 0.6)),
+                          ),
+                        ),
                       if (watched)
-                        const Positioned(
+                        Positioned(
                           left: 7,
                           top: 7,
                           child: GlassBadge(child: Icon(Icons.check_rounded, size: 13, color: C.accent2)),
@@ -847,7 +867,7 @@ class BrandLogo extends StatelessWidget {
         if (withText) ...[
           SizedBox(width: size * 0.3),
           ShaderMask(
-            shaderCallback: (r) => const LinearGradient(colors: [C.accent2, C.accent, C.pink]).createShader(r),
+            shaderCallback: (r) => LinearGradient(colors: [C.accent2, C.accent, C.pink]).createShader(r),
             child: Text(
               'UTOPIA',
               style: TextStyle(

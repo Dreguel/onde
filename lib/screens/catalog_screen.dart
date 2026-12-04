@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/app_state.dart';
+import '../core/badges.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
@@ -61,7 +62,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
       return list
           .map((m) => _Entry(m.name, m.poster, m.rating, () => Menus.openMovie(context, m),
               () => Menus.movie(context, m),
-              watched: s.isWatched('movie:${m.id}')))
+              watched: s.isWatched('movie:${m.id}'), tagOf: () => movieTag(m)))
           .toList();
     }
     Iterable<Series> list = s.series;
@@ -74,7 +75,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
     }
     return list
         .map((x) => _Entry(x.name, x.poster, x.rating, () => Menus.openSeries(context, x),
-            () => Menus.series(context, x)))
+            () => Menus.series(context, x), tagOf: () => seriesTag(x)))
         .toList();
   }
 
@@ -131,6 +132,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                   image: items[i].image,
                   badge: items[i].rating > 0 ? '★ ${items[i].rating.toStringAsFixed(1)}' : '',
                   watched: items[i].watched,
+                  tag: items[i].tagOf?.call(),
                   onTap: items[i].onTap,
                   onLongPress: items[i].onMenu,
                 ),
@@ -219,7 +221,8 @@ class _Entry {
   final VoidCallback onTap;
   final VoidCallback onMenu;
   final bool watched;
-  _Entry(this.title, this.image, this.rating, this.onTap, this.onMenu, {this.watched = false});
+  final Tag? Function()? tagOf; // calculé seulement pour les affiches visibles
+  _Entry(this.title, this.image, this.rating, this.onTap, this.onMenu, {this.watched = false, this.tagOf});
 }
 
 class _CategoryList extends StatelessWidget {

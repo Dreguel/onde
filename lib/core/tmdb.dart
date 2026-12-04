@@ -1,0 +1,215 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'app_state.dart';
+import 'models.dart';
+
+/// Un titre renvoyé par TMDB.
+class TmdbItem {
+  final int id;
+  final String title;
+  final String original;
+  final String year;
+  const TmdbItem(this.id, this.title, this.original, this.year);
+
+  Map<String, dynamic> toJson() => {'id': id, 't': title, 'o': original, 'y': year};
+  factory TmdbItem.fromJson(Map<String, dynamic> j) => TmdbItem(asInt(j['id']), asStr(j['t']), asStr(j['o']), asStr(j['y']));
+}
+
+/// The Movie Database : tendances (Top 10) et bandes-annonces.
+/// La clé vient du secret GitHub TMDB_KEY (compilation) ou des réglages.
+class Tmdb {
+  static const _builtIn = String.fromEnvironment('TMDB_KEY');
+  static bool get builtIn => _builtIn.isNotEmpty;
+  static String get key => AppState.I.tmdbKeyCustom.isNotEmpty ? AppState.I.tmdbKeyCustom : _builtIn;
+  static bool get available => key.isNotEmpty || debugTrending != null;
+
+  /// Tests / captures : tendances fournies sans réseau.
+  static Map<String, List<TmdbItem>>? debugTrending;
+
+  static final Map<String, List<TmdbItem>> _mem = {};
+  static void reset() => _mem.clear();
+
+  static Future<Map<String, dynamic>?> _get(String path, [Map<String, String> q = const {}]) async {
+    if (key.isEmpty) return null;
+    final uri = Uri.https('api.themoviedb.org', '/3$path', {'api_key': key, ...q});
+    try {
+      final r = await http.get(uri).timeout(const Duration(seconds: 8));
+      if (r.statusCode != 200) return null;
+      final j = jsonDecode(utf8.decode(r.bodyBytes));
+      return j is Map<String, dynamic> ? j : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static String _yearOf(dynamic d) {
+    final s = asStr(d);
+    return s.length >= 4 ? s.substring(0, 4) : '';
+  }
+
+  /// Titres les plus regardés de la semaine (« movie » ou « tv »), gardés 6 h en cache.
+  static Future<List<TmdbItem>> trending(String type) async {
+    final dbg = debugTrending?[type];
+    if (dbg != null) return dbg;
+    if (_mem[type] != null) return _mem[type]!;
+    final prefs = await SharedPreferences.getInstance();
+    final cacheKey = 'tmdb.trend.$type';
+    try {
+      final raw = prefs.getString(cacheKey);
+      if (raw != null) {
+        final j = jsonDecode(raw) as Map<String, dynamic>;
+        final at = DateTime.fromMillisecondsSinceEpoch(asInt(j['at']));
+        if (DateTime.now().difference(at) < const Duration(hours: 6)) {
+          return _mem[type] = [for (final e in j['items'] as List) TmdbItem.fromJson(Map<String, dynamic>.from(e))];
+        }
+      }
+    } catch (_) {}
+    final items = <TmdbItem>[];
+    // Deux pages : plus de chances de trouver 10 titres disponibles sur ton serveur
+    for (final page in ['1', '2']) {
+      final j = await _get('/trending/$type/week', {'language': 'fr-FR', 'page': page});
+      for (final r in (j?['results'] as List?) ?? const []) {
+        if (r is! Map) continue;
+        items.add(TmdbItem(
+          asInt(r['id']),
+          asStr(r['title'] ?? r['name']),
+          asStr(r['original_title'] ?? r['original_name']),
+          _yearOf(r['release_date'] ?? r['first_air_date']),
+        ));
+      }
+    }
+    if (items.isNotEmpty) {
+      _mem[type] = items;
+      prefs.setString(cacheKey, jsonEncode({'at': DateTime.now().millisecondsSinceEpoch, 'items': items}));
+    }
+    return items;
+  }
+
+  /// Identifiant TMDB d'une série d'après son nom (quand le serveur ne le donne pas).
+  static Future<int?> findTv(String name, String year) async {
+    final q = cleanTitle(name);
+    if (q.isEmpty) return null;
+    final j = await _get('/search/tv', {'query': q, 'language': 'fr-FR', if (year.length == 4) 'first_air_date_year': year});
+    final res = (j?['results'] as List?) ?? const [];
+    return res.isEmpty ? null : asInt((res.first as Map)['id']);
+  }
+
+  static Future<int?> findMovie(String name, String year) async {
+    final q = cleanTitle(name);
+    if (q.isEmpty) return null;
+    final j = await _get('/search/movie', {'query': q, 'language': 'fr-FR', if (year.length == 4) 'year': year});
+    final res = (j?['results'] as List?) ?? const [];
+    return res.isEmpty ? null : asInt((res.first as Map)['id']);
+  }
+
+  /// Bande-annonce YouTube (français d'abord, sinon anglais).
+  static Future<String?> trailer(String type, int id) async {
+    for (final lang in ['fr-FR', 'en-US']) {
+      final j = await _get('/$type/$id/videos', {'language': lang});
+      final res = ((j?['results'] as List?) ?? const []).whereType<Map>().where((v) => v['site'] == 'YouTube').toList();
+      res.sort((a, b) {
+        int score(Map v) => (v['type'] == 'Trailer' ? 0 : v['type'] == 'Teaser' ? 1 : 2) + (v['official'] == true ? 0 : 1);
+        return score(a).compareTo(score(b));
+      });
+      if (res.isNotEmpty) return asStr(res.first['key']);
+    }
+    return null;
+  }
+}
+
+// ---------------- Correspondance avec le catalogue du serveur ----------------
+
+const _accents = {
+  'à': 'a', 'â': 'a', 'ä': 'a', 'á': 'a', 'ã': 'a', 'å': 'a',
+  'ç': 'c', 'é': 'e', 'è': 'e', 'ê': 'e', 'ë': 'e',
+  'î': 'i', 'ï': 'i', 'í': 'i', 'ì': 'i',
+  'ô': 'o', 'ö': 'o', 'ó': 'o', 'ò': 'o', 'õ': 'o', 'ø': 'o',
+  'û': 'u', 'ü': 'u', 'ú': 'u', 'ù': 'u', 'ÿ': 'y', 'ñ': 'n', 'œ': 'oe', 'æ': 'ae',
+};
+
+// Préfixes de serveurs IPTV : « |FR| », « [VF] », « FR - », « 4K: », « NF - »…
+final _prefix = RegExp(
+    r'^\s*(\|[^|]{1,8}\|\s*|\[[^\]]{1,10}\]\s*|(fr|en|es|de|it|pt|ar|tr|nl|pl|ru|uk|us|be|ca|ch|vf|vo|vff|vfq|vost|vostfr|multi|4k|hd|fhd|uhd|sd|nf|amz|dnp|nflx|top)\s*[-:|»]\s+)+',
+    caseSensitive: false);
+final _brackets = RegExp(r'[\(\[\{][^\)\]\}]*[\)\]\}]');
+final _year = RegExp(r'\b(19|20)\d{2}\b');
+final _junk = RegExp(
+    r'\b(4k|uhd|fhd|hd|sd|hdr|hdr10|dv|dolby|vision|multi|multisub|vf|vff|vfq|vfi|vost|vostfr|vo|truefrench|french|subfrench|1080p|720p|2160p|x264|x265|hevc|h264|web|webrip|bluray|remux|imax)\b');
+final _nonAlnum = RegExp(r'[^a-z0-9]+');
+
+/// Titre « nettoyé » pour comparer : « FR - Inception (2010) 4K » → « inception ».
+String normTitle(String raw) {
+  var s = raw.toLowerCase();
+  final b = StringBuffer();
+  for (final ch in s.split('')) {
+    b.write(_accents[ch] ?? ch);
+  }
+  s = b.toString();
+  s = s.replaceFirst(_prefix, ' ');
+  s = s.replaceAll(_brackets, ' ').replaceAll(_year, ' ').replaceAll(_junk, ' ');
+  s = s.replaceAll('&', ' and ').replaceAll(_nonAlnum, ' ').trim();
+  return s.replaceAll(RegExp(r'\s+'), ' ');
+}
+
+/// Titre lisible pour une recherche (sans préfixe de langue, qualité, année).
+String cleanTitle(String raw) {
+  var s = raw.replaceFirst(_prefix, ' ');
+  s = s.replaceAll(_brackets, ' ').replaceAll(_year, ' ');
+  s = s.replaceAll(RegExp(_junk.pattern, caseSensitive: false), ' ');
+  return s.replaceAll(RegExp(r'[|_]+'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+}
+
+Map<String, List<int>> _buildIndex(List<String> names) {
+  final m = <String, List<int>>{};
+  for (var i = 0; i < names.length; i++) {
+    final k = normTitle(names[i]);
+    if (k.isEmpty) continue;
+    (m[k] ??= []).add(i);
+  }
+  return m;
+}
+
+/// Index « titre nettoyé → films / séries du serveur », recalculé quand le catalogue change.
+class TitleIndex {
+  static int _version = -1;
+  static Map<String, List<int>> _movies = {}, _series = {};
+  static Future<void>? _building;
+
+  static Future<void> ensure() {
+    final s = AppState.I;
+    if (_version == s.catalogVersion) return Future.value();
+    return _building ??= () async {
+      final v = s.catalogVersion;
+      final mNames = [for (final m in s.movies) m.name];
+      final sNames = [for (final x in s.series) x.name];
+      // Petits catalogues : tout de suite ; gros catalogues : en arrière-plan (pas de saccade)
+      final small = mNames.length + sNames.length < 4000;
+      _movies = small ? _buildIndex(mNames) : await compute(_buildIndex, mNames);
+      _series = small ? _buildIndex(sNames) : await compute(_buildIndex, sNames);
+      _version = v;
+      _building = null;
+    }();
+  }
+
+  static T? _match<T>(TmdbItem it, Map<String, List<int>> idx, List<T> list, String Function(T) name) {
+    for (final key in {normTitle(it.title), normTitle(it.original)}) {
+      final hits = idx[key];
+      if (hits == null || hits.isEmpty) continue;
+      // Plusieurs versions : on préfère celle avec la bonne année
+      if (it.year.isNotEmpty) {
+        for (final h in hits) {
+          if (h < list.length && name(list[h]).contains(it.year)) return list[h];
+        }
+      }
+      if (hits.first < list.length) return list[hits.first];
+    }
+    return null;
+  }
+
+  static Movie? movie(TmdbItem it) => _match(it, _movies, AppState.I.movies, (Movie m) => m.name);
+  static Series? series(TmdbItem it) => _match(it, _series, AppState.I.series, (Series x) => x.name);
+}

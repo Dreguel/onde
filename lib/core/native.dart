@@ -19,10 +19,14 @@ class Native {
   /// Vrai sur Android TV / Google TV / Fire TV (pas de Cast, navigation télécommande).
   static bool isTv = false;
 
+  /// Appareil peu puissant (≤ 1,8 Go de RAM, ex. Fire TV Stick) : mode léger automatique.
+  static bool lowEnd = false;
+
   static Future<void> init() async {
     if (!_isAndroid) return;
     try {
       isTv = (await _android.invokeMethod<bool>('isTv')) ?? false;
+      lowEnd = (await _android.invokeMethod<bool>('lowEnd')) ?? false;
     } catch (_) {}
   }
 

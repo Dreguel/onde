@@ -56,6 +56,8 @@ class Launcher {
           'poster': s.poster,
           'sub': episodeLabel(e),
           'epId': e.id,
+          'season': e.season,
+          'ep': e.number,
         },
       );
 
@@ -236,7 +238,7 @@ Future<T?> withLoading<T>(BuildContext context, Future<T> future) async {
           height: 84,
           decoration: BoxDecoration(color: const Color(0xF2181822), borderRadius: BorderRadius.circular(20)),
           alignment: Alignment.center,
-          child: const SizedBox(width: 30, height: 30, child: CircularProgressIndicator(strokeWidth: 3, color: C.accent2)),
+          child: SizedBox(width: 30, height: 30, child: CircularProgressIndicator(strokeWidth: 3, color: C.accent2)),
         ),
       ),
     ),

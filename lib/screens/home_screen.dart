@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core/app_state.dart';
+import '../core/badges.dart';
+import '../core/tmdb.dart';
 import '../core/launcher.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
@@ -81,11 +83,46 @@ class _HomeScreenState extends State<HomeScreen> {
     return ok ? KeyEventResult.handled : KeyEventResult.ignored;
   }
   int _version = -1;
+  Map<int, Series> _seriesById = {};
+
+  // Top 10 de la semaine (TMDB), limité aux titres présents sur le serveur
+  List<Movie> topMovies = [];
+  List<Series> topSeries = [];
+  int _topVersion = -1;
+
+  Future<void> _loadTop() async {
+    final s = AppState.I;
+    if (!Tmdb.available || s.hiddenRails.contains('top10')) return;
+    try {
+      await TitleIndex.ensure();
+      final tm = await Tmdb.trending('movie');
+      final ts = await Tmdb.trending('tv');
+      final movies = <Movie>[];
+      for (final it in tm) {
+        final m = TitleIndex.movie(it);
+        if (m != null && !movies.contains(m)) movies.add(m);
+        if (movies.length == 10) break;
+      }
+      final series = <Series>[];
+      for (final it in ts) {
+        final x = TitleIndex.series(it);
+        if (x != null && !series.contains(x)) series.add(x);
+        if (series.length == 10) break;
+      }
+      if (!mounted) return;
+      setState(() {
+        topMovies = movies.length >= 3 ? movies : [];
+        topSeries = series.length >= 3 ? series : [];
+      });
+    } catch (_) {}
+  }
 
   void _compute() {
     final s = AppState.I;
     if (_version == s.catalogVersion) return;
     _version = s.catalogVersion;
+    _seriesById = {for (final x in s.series) x.id: x};
+    s.initSeenBaseline();
     recentMovies = ([...s.movies]..sort((a, b) => b.added.compareTo(a.added))).take(30).toList();
     recentSeries = ([...s.series]..sort((a, b) => b.lastModified.compareTo(a.lastModified))).take(30).toList();
 
@@ -143,6 +180,37 @@ class _HomeScreenState extends State<HomeScreen> {
             if (e.value['type'] == 'movie' && asStr(e.value['backdrop']).isEmpty) asInt(e.value['id'])
         ];
         if (missingArt.isNotEmpty) Future.microtask(() => s.prefetchArt(missingArt));
+        if (_topVersion != s.catalogVersion) {
+          _topVersion = s.catalogVersion;
+          Future.microtask(_loadTop);
+        }
+        final hidden = s.hiddenRails;
+        bool show(String id) => !hidden.contains(id);
+        // Séries suivies (en cours ou dans Ma liste) avec de nouveaux épisodes
+        final followed = <int>{
+          for (final v in s.progress.values)
+            if (v['seriesId'] != null) asInt(v['seriesId']),
+          for (final f in s.favorites)
+            if (f.startsWith('series:')) int.tryParse(f.substring(7)) ?? 0,
+        };
+        final newEps = [
+          for (final id in followed)
+            if (_seriesById[id] != null && s.hasNewEpisodes(_seriesById[id]!)) _seriesById[id]!
+        ];
+        // Première ligne affichée = celle qui reçoit le focus au lancement (TV)
+        final order = <String, int>{
+          'continue': show('continue') ? cont.length : 0,
+          'top10m': show('top10') ? topMovies.length : 0,
+          'top10s': show('top10') ? topSeries.length : 0,
+          'newepisodes': show('newepisodes') ? newEps.length : 0,
+          'mychannels': show('mychannels') ? favChannels.length : 0,
+          'recents': show('recents') ? recentCh.length : 0,
+          'mylist': show('mylist') ? favMovies.length + favSeries.length : 0,
+          'newmovies': show('newmovies') ? recentMovies.length : 0,
+          'newseries': show('newseries') ? recentSeries.length : 0,
+        };
+        final firstRail = order.entries.firstWhere((e) => e.value > 0, orElse: () => const MapEntry('', 0)).key;
+        bool first(String id, int i) => wide && i == 0 && firstRail == id;
 
         // La fiche du haut ne se met à jour que si on s'arrête ~0,2 s sur un titre (navigation rapide fluide)
         ValueChanged<bool>? spotOn(_Spot Function() make) => wide
@@ -164,15 +232,18 @@ class _HomeScreenState extends State<HomeScreen> {
               image: m.poster,
               badge: m.rating > 0 ? '★ ${m.rating.toStringAsFixed(1)}' : '',
               watched: s.isWatched('movie:${m.id}'),
+              tag: movieTag(m),
               onTap: () => Menus.openMovie(context, m),
               onLongPress: () => Menus.movie(context, m),
               onFocus: spotOn(() => _Spot.movie(m)),
             );
-        Widget seriesPoster(Series x) => PosterCard(
+        Widget seriesPoster(Series x, {bool autofocus = false}) => PosterCard(
               width: pw,
+              autofocus: autofocus,
               scrollAlignment: align,
               title: x.name,
               image: x.poster,
+              tag: seriesTag(x),
               onTap: () => Menus.openSeries(context, x),
               onLongPress: () => Menus.series(context, x),
               onFocus: spotOn(() => _Spot.series(x)),
@@ -184,7 +255,7 @@ class _HomeScreenState extends State<HomeScreen> {
               actionNode: wide ? _actionNode('continue') : null,
               actionLabel: 'Gérer',
               onAction: () => _manageContinue(context),
-              count: cont.length,
+              count: show('continue') ? cont.length : 0,
               itemWidth: wideW,
               height: wideH,
               builder: (_, i) {
@@ -196,7 +267,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   portrait: art.$2,
                   width: wideW,
                   scrollAlignment: align,
-                  autofocus: wide && i == 0,
+                  autofocus: first('continue', i),
                   onFocus: spotOn(() => _Spot.resume(e.value)),
                   title: asStr(e.value['title']),
                   subtitle: asStr(e.value['sub']).isNotEmpty
@@ -209,8 +280,29 @@ class _HomeScreenState extends State<HomeScreen> {
                 );
               },
             ),
-            for (final (title, row) in [('Mes chaînes', favChannels), ('Chaînes récentes', recentCh)])
-              if (row.isNotEmpty)
+            Rail(
+              title: 'Top 10 des films cette semaine',
+              count: show('top10') ? topMovies.length : 0,
+              itemWidth: pw + 52,
+              height: posterH,
+              builder: (_, i) => _Top10(rank: i + 1, width: pw, child: moviePoster(topMovies[i], autofocus: first('top10m', i))),
+            ),
+            Rail(
+              title: 'Top 10 des séries cette semaine',
+              count: show('top10') ? topSeries.length : 0,
+              itemWidth: pw + 52,
+              height: posterH,
+              builder: (_, i) => _Top10(rank: i + 1, width: pw, child: seriesPoster(topSeries[i], autofocus: first('top10s', i))),
+            ),
+            Rail(
+              title: 'Nouveaux épisodes',
+              count: show('newepisodes') ? newEps.length : 0,
+              itemWidth: pw,
+              height: posterH,
+              builder: (_, i) => seriesPoster(newEps[i], autofocus: first('newepisodes', i)),
+            ),
+            for (final (id, title, row) in [('mychannels', 'Mes chaînes', favChannels), ('recents', 'Chaînes récentes', recentCh)])
+              if (row.isNotEmpty && show(id))
                 Rail(
                   title: title,
                   actionLabel: row == recentCh ? 'Gérer' : null,
@@ -221,6 +313,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   height: 160 * 9 / 16 + 22,
                   builder: (_, i) => WideCard(
                     width: 160,
+                    autofocus: first(id, i),
                     scrollAlignment: align,
                     onFocus: spotOn(() => _Spot.channel(row[i])),
                     title: row[i].name,
@@ -232,27 +325,28 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
             Rail(
               title: 'Ma liste',
-              count: favMovies.length + favSeries.length,
+              count: show('mylist') ? favMovies.length + favSeries.length : 0,
               itemWidth: pw,
               height: posterH,
               builder: (_, i) => i < favMovies.length
-                  ? moviePoster(favMovies[i])
-                  : seriesPoster(favSeries[i - favMovies.length]),
+                  ? moviePoster(favMovies[i], autofocus: first('mylist', i))
+                  : seriesPoster(favSeries[i - favMovies.length], autofocus: first('mylist', i)),
             ),
             Rail(
               title: 'Films ajoutés récemment',
-              count: recentMovies.length,
+              count: show('newmovies') ? recentMovies.length : 0,
               itemWidth: pw,
               height: posterH,
-              builder: (_, i) => moviePoster(recentMovies[i], autofocus: wide && cont.isEmpty && i == 0),
+              builder: (_, i) => moviePoster(recentMovies[i], autofocus: first('newmovies', i)),
             ),
             Rail(
               title: 'Séries mises à jour',
-              count: recentSeries.length,
+              count: show('newseries') ? recentSeries.length : 0,
               itemWidth: pw,
               height: posterH,
-              builder: (_, i) => seriesPoster(recentSeries[i]),
+              builder: (_, i) => seriesPoster(recentSeries[i], autofocus: first('newseries', i)),
             ),
+            if (show('categories'))
             for (final row in movieRows)
               Rail(
                 title: row.key.name,
@@ -261,6 +355,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 height: posterH,
                 builder: (_, i) => moviePoster(row.value[i]),
               ),
+            if (show('categories'))
             for (final row in seriesRows)
               Rail(
                 title: row.key.name,
@@ -417,7 +512,9 @@ class _SpotBackground extends StatelessWidget {
                         top: 0,
                         width: size.width * 0.66,
                         height: size.height * 0.62,
-                        child: NetImage(sp.image, label: sp.title, cacheWidth: 1280, alignment: Alignment.topCenter),
+                        child: _KenBurns(
+                          child: NetImage(sp.image, label: sp.title, cacheWidth: 1280, alignment: Alignment.topCenter),
+                        ),
                       )
                     else if (sp.image.isNotEmpty && sp.kicker != 'EN DIRECT')
                       Positioned(
@@ -514,7 +611,7 @@ class _SpotInfo extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(sp.kicker,
-                        style: const TextStyle(
+                        style: TextStyle(
                             color: C.accent2, fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 2.2)),
                     const SizedBox(height: 6),
                     Text(
@@ -997,6 +1094,84 @@ class _Hero extends StatelessWidget {
               ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Zoom très lent sur l'image du haut (désactivé en mode léger ou dans les réglages).
+class _KenBurns extends StatefulWidget {
+  final Widget child;
+  const _KenBurns({required this.child});
+
+  @override
+  State<_KenBurns> createState() => _KenBurnsState();
+}
+
+class _KenBurnsState extends State<_KenBurns> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(seconds: 14));
+  late final Animation<double> _scale = Tween(begin: 1.0, end: 1.07).animate(CurvedAnimation(parent: _c, curve: Curves.easeOut));
+
+  @override
+  void initState() {
+    super.initState();
+    // Petit délai : on ne lance pas d'animation pendant qu'on fait défiler les vignettes
+    Future.delayed(const Duration(milliseconds: 600), () {
+      if (mounted && AppState.I.animations) _c.forward();
+    });
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!AppState.I.animations) return widget.child;
+    return ScaleTransition(
+      scale: _scale,
+      alignment: Alignment.centerRight,
+      child: RepaintBoundary(child: widget.child),
+    );
+  }
+}
+
+/// Vignette du Top 10 : grand chiffre à gauche de l'affiche (comme Netflix).
+class _Top10 extends StatelessWidget {
+  final int rank;
+  final double width;
+  final Widget child;
+  const _Top10({required this.rank, required this.width, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final size = rank == 10 ? width * 0.62 : width * 0.82;
+    return SizedBox(
+      width: width + 52,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(
+            left: rank == 10 ? -6 : 0,
+            top: width * 1.5 - size * 0.86,
+            child: Text(
+              '$rank',
+              style: TextStyle(
+                fontSize: size,
+                height: 1,
+                fontWeight: FontWeight.w900,
+                letterSpacing: -size * 0.08,
+                foreground: Paint()
+                  ..style = PaintingStyle.stroke
+                  ..strokeWidth = 3
+                  ..color = Colors.white.withValues(alpha: 0.75),
+              ),
+            ),
+          ),
+          Positioned(right: 0, top: 0, bottom: 0, width: width, child: child),
         ],
       ),
     );

@@ -435,6 +435,8 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
   @override
   void initState() {
     super.initState();
+    // Les épisodes actuels sont « vus » : le badge « Nouvel épisode » disparaît
+    AppState.I.markSeriesSeen(widget.series);
     _load();
   }
 
@@ -825,7 +827,7 @@ class _EpisodeRow extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(fontWeight: FontWeight.w700)),
                         ),
-                        if (done) const Icon(Icons.check_circle_rounded, color: C.accent2, size: 18),
+                        if (done) Icon(Icons.check_circle_rounded, color: C.accent2, size: 18),
                       ],
                     ),
                     if (e.durationSecs > 0)

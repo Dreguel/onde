@@ -1,242 +1,1126 @@
 import 'package:flutter/material.dart';
-
 import 'package:flutter/services.dart';
+import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 
 import '../core/app_state.dart';
-import '../core/launcher.dart';
-import '../core/theme.dart';
+import '../core/backup.dart';
 import '../core/errors.dart';
+import '../core/launcher.dart';
+import '../core/models.dart';
 import '../core/native.dart';
+import '../core/theme.dart';
+import '../core/tmdb.dart';
 import '../core/updater.dart';
-import 'profiles_screen.dart';
+import '../player/tracks.dart';
 import '../widgets/common.dart';
 import '../widgets/panels.dart';
+import '../widgets/pin_pad.dart';
+import 'profiles_screen.dart';
 
-class SettingsScreen extends StatelessWidget {
+/// Une rubrique des réglages.
+class _Sec {
+  final String id;
+  final String title;
+  final String hint;
+  final IconData icon;
+  const _Sec(this.id, this.title, this.hint, this.icon);
+}
+
+const _sections = [
+  _Sec('profil', 'Profil', 'Qui regarde, profils', Icons.person_rounded),
+  _Sec('compte', 'Compte et abonnement', 'Expiration, mise à jour du catalogue', Icons.account_circle_rounded),
+  _Sec('lecture', 'Lecture', 'Épisode suivant, intro, langues, sous-titres', Icons.play_circle_rounded),
+  _Sec('direct', 'Direct et zapping', 'Changer de chaîne, ordre des chaînes', Icons.live_tv_rounded),
+  _Sec('accueil', "Écran d'accueil", 'Lignes affichées, animations, bandes-annonces', Icons.home_rounded),
+  _Sec('apparence', 'Apparence', 'Couleur, icône, badges', Icons.palette_rounded),
+  _Sec('contenu', 'Contenu et catégories', 'Catégories masquées, contenus adultes', Icons.category_rounded),
+  _Sec('parental', 'Contrôle parental', 'Code PIN', Icons.shield_rounded),
+  _Sec('sauvegarde', 'Sauvegarde', 'Garder ta progression (facultatif)', Icons.backup_rounded),
+  _Sec('perf', 'Performances et stockage', 'Fluidité, cache', Icons.speed_rounded),
+  _Sec('apropos', 'À propos', 'Version, mises à jour, aide', Icons.info_rounded),
+];
+
+String _two(int n) => n.toString().padLeft(2, '0');
+String _date(DateTime d) => '${_two(d.day)}/${_two(d.month)}/${d.year}';
+
+class SettingsScreen extends StatefulWidget {
   final bool showHeader;
   const SettingsScreen({super.key, this.showHeader = true});
 
-  String _date(DateTime d) =>
-      '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
 
-  Future<void> _pick<T>(
-    BuildContext context,
-    String title,
-    List<MapEntry<T, String>> options,
-    T current,
-    ValueChanged<T> onPick,
-  ) {
-    return showPanel(context, title: title, sections: [
+class _SettingsScreenState extends State<SettingsScreen> {
+  int selected = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final wide = isWide(context);
+    if (!wide) {
+      // Téléphone : la liste des rubriques, chacune ouvre sa page
+      return SafeArea(
+        bottom: false,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 32),
+          children: [
+            if (widget.showHeader)
+              const Padding(
+                padding: EdgeInsets.fromLTRB(8, 4, 8, 12),
+                child: Text('Réglages', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900)),
+              ),
+            for (var i = 0; i < _sections.length; i++)
+              _SecTile(
+                sec: _sections[i],
+                selected: false,
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => Scaffold(
+                    appBar: AppBar(title: Text(_sections[i].title), backgroundColor: C.bg),
+                    body: _SectionBody(sec: _sections[i]),
+                  ),
+                )),
+              ),
+          ],
+        ),
+      );
+    }
+    // TV / tablette : rubriques à gauche, contenu à droite (comme les réglages d'une box TV)
+    return SafeArea(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 300,
+            child: FocusTraversalGroup(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(24, 28, 12, 28),
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(12, 0, 12, 18),
+                    child: Text('Réglages', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w900)),
+                  ),
+                  for (var i = 0; i < _sections.length; i++)
+                    _SecTile(
+                      key: ValueKey('reglage-${_sections[i].id}'),
+                      sec: _sections[i],
+                      selected: i == selected,
+                      autofocus: i == 0,
+                      onFocus: () {
+                        if (selected != i) setState(() => selected = i);
+                      },
+                      onTap: () {
+                        setState(() => selected = i);
+                        FocusManager.instance.primaryFocus?.focusInDirection(TraversalDirection.right);
+                      },
+                    ),
+                ],
+              ),
+            ),
+          ),
+          Container(width: 1, color: Colors.white10),
+          Expanded(
+            child: FocusTraversalGroup(
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 180),
+                child: _SectionBody(key: ValueKey(selected), sec: _sections[selected], wide: true),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SecTile extends StatelessWidget {
+  final _Sec sec;
+  final bool selected;
+  final bool autofocus;
+  final VoidCallback onTap;
+  final VoidCallback? onFocus;
+  const _SecTile({super.key, required this.sec, required this.selected, required this.onTap, this.onFocus, this.autofocus = false});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: _RowShell(
+        autofocus: autofocus,
+        onTap: onTap,
+        onFocus: onFocus,
+        highlight: selected,
+        builder: (focused) {
+          final fg = focused ? Colors.black : Colors.white;
+          return Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: focused ? Colors.black.withValues(alpha: 0.08) : C.accent.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(sec.icon, size: 21, color: focused ? Colors.black : C.accent),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(sec.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: fg, fontWeight: FontWeight.w700, fontSize: 15)),
+                    Text(sec.hint,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: focused ? Colors.black54 : C.muted, fontSize: 12)),
+                  ],
+                ),
+              ),
+              if (!isWide(context)) Icon(Icons.chevron_right_rounded, color: focused ? Colors.black45 : C.muted),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Ligne de réglage : surlignée en blanc à la télécommande (comme les panneaux du lecteur).
+class _RowShell extends StatefulWidget {
+  final Widget Function(bool focused) builder;
+  final VoidCallback? onTap;
+  final VoidCallback? onFocus;
+  final bool autofocus;
+  final bool highlight;
+  const _RowShell({required this.builder, this.onTap, this.onFocus, this.autofocus = false, this.highlight = false});
+
+  @override
+  State<_RowShell> createState() => _RowShellState();
+}
+
+class _RowShellState extends State<_RowShell> {
+  bool focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final visible = focused && FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
+    return FocusableActionDetector(
+      autofocus: widget.autofocus,
+      enabled: widget.onTap != null || widget.onFocus != null,
+      onFocusChange: (f) {
+        setState(() => focused = f);
+        if (f) {
+          widget.onFocus?.call();
+          Scrollable.ensureVisible(context, alignment: 0.5, duration: const Duration(milliseconds: 160));
+        }
+      },
+      actions: {
+        ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) {
+          widget.onTap?.call();
+          return null;
+        }),
+      },
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: visible
+                ? Colors.white
+                : widget.highlight
+                    ? Colors.white.withValues(alpha: 0.09)
+                    : Colors.transparent,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: widget.builder(visible),
+        ),
+      ),
+    );
+  }
+}
+
+/// Une ligne : icône, titre, sous-titre, et à droite une valeur / un interrupteur / une flèche.
+class _Row extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final String value;
+  final bool? toggle;
+  final bool danger;
+  final bool chevron;
+  final VoidCallback? onTap;
+  const _Row({
+    required this.icon,
+    required this.title,
+    this.subtitle = '',
+    this.value = '',
+    this.toggle,
+    this.danger = false,
+    this.chevron = false,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onTap != null;
+    return Opacity(
+      opacity: enabled || toggle == null && value.isEmpty && !chevron ? 1 : 0.45,
+      child: _RowShell(
+        onTap: onTap,
+        builder: (f) {
+          final fg = f ? Colors.black : (danger ? C.danger : Colors.white);
+          return Row(
+            children: [
+              Icon(icon, size: 22, color: f ? Colors.black87 : (danger ? C.danger : Colors.white70)),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: TextStyle(color: fg, fontSize: 15, fontWeight: FontWeight.w600)),
+                    if (subtitle.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(subtitle,
+                            style: TextStyle(color: f ? Colors.black54 : C.muted, fontSize: 12.5, height: 1.3)),
+                      ),
+                  ],
+                ),
+              ),
+              if (value.isNotEmpty) ...[
+                const SizedBox(width: 12),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 220),
+                  child: Text(value,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.right,
+                      style: TextStyle(
+                          color: f ? Colors.black87 : C.accent2, fontSize: 14, fontWeight: FontWeight.w600)),
+                ),
+              ],
+              if (toggle != null) ...[const SizedBox(width: 12), _Toggle(on: toggle!, focused: f)],
+              if (chevron || value.isNotEmpty)
+                Icon(Icons.chevron_right_rounded, color: f ? Colors.black45 : C.muted),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _Toggle extends StatelessWidget {
+  final bool on;
+  final bool focused;
+  const _Toggle({required this.on, required this.focused});
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 160),
+      width: 46,
+      height: 26,
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: on ? C.accent : (focused ? Colors.black26 : Colors.white24),
+        borderRadius: BorderRadius.circular(13),
+      ),
+      child: AnimatedAlign(
+        duration: const Duration(milliseconds: 160),
+        curve: Curves.easeOut,
+        alignment: on ? Alignment.centerRight : Alignment.centerLeft,
+        child: Container(
+          width: 20,
+          height: 20,
+          decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+        ),
+      ),
+    );
+  }
+}
+
+class _Group extends StatelessWidget {
+  final String title;
+  const _Group(this.title);
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(14, 22, 14, 6),
+        child: Text(title.toUpperCase(),
+            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, letterSpacing: 1.5, color: Color(0xFF8D8DA0))),
+      );
+}
+
+/// Contenu d'une rubrique.
+class _SectionBody extends StatelessWidget {
+  final _Sec sec;
+  final bool wide;
+  const _SectionBody({super.key, required this.sec, this.wide = false});
+
+  Future<void> _pick<T>(BuildContext context, String title, List<MapEntry<T, String>> options, T current,
+      ValueChanged<T> onPick,
+      {String subtitle = ''}) {
+    return showPanel(context, title: title, subtitle: subtitle, sections: [
       PanelSection('', [
         for (final o in options) PanelOption(label: o.value, selected: o.key == current, onTap: () => onPick(o.key)),
       ]),
     ]);
   }
 
+  String _label<T>(List<MapEntry<T, String>> options, T v) =>
+      options.firstWhere((o) => o.key == v, orElse: () => options.first).value;
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: AppState.I,
       builder: (context, _) {
-        final s = AppState.I;
-        final a = s.current;
-        final st = s.status;
-        final uaName = userAgentPresets.entries
-            .firstWhere((e) => e.value == s.userAgent, orElse: () => const MapEntry('Personnalisé', ''))
-            .key;
-        return SafeArea(
-          bottom: false,
-          child: ListView(
-            padding: EdgeInsets.symmetric(horizontal: isWide(context) ? 40 : 12, vertical: 16),
-            children: [
-              if (showHeader)
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(8, 0, 8, 12),
-                  child: Text('Réglages', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900)),
-                ),
-              _Section('Profil', [
-                ListTile(
-                  leading: ProfileAvatar(profile: s.profile, size: 36),
-                  title: Text(s.profile.name),
-                  subtitle: Text(s.profile.kids ? 'Profil enfant' : '${s.profiles.length} profil(s) sur cet appareil'),
-                  trailing: const Icon(Icons.swap_horiz_rounded),
-                  onTap: () {
-                    Navigator.of(context).popUntil((r) => r.isFirst);
-                    s.askProfile();
-                  },
-                ),
-                ListTile(
-                  leading: const Icon(Icons.manage_accounts_outlined),
-                  title: const Text('Ajouter ou gérer les profils'),
-                  onTap: () => Navigator.of(context)
-                      .push(MaterialPageRoute(builder: (_) => const ProfilesScreen(startInEdit: true))),
-                ),
-              ]),
-              _Section('Compte', [
-                ListTile(
-                  leading: const Icon(Icons.account_circle_outlined),
-                  title: Text(a?.name ?? ''),
-                  subtitle: Text('${a?.username ?? ''}  ·  ${a?.server ?? ''}'),
-                ),
-                if (st != null)
-                  ListTile(
-                    leading: const Icon(Icons.event_available_outlined),
-                    title: Text(st.expires != null ? 'Expire le ${_date(st.expires!)}' : "Pas de date d'expiration"),
-                    subtitle: Text(
-                        'Statut : ${st.status.isEmpty ? '?' : st.status}  ·  Connexions : ${st.activeConnections}/${st.maxConnections}'),
-                  ),
-                ListTile(
-                  leading: const Icon(Icons.refresh_rounded),
-                  title: const Text('Recharger les chaînes, films et séries'),
-                  subtitle: Text(
-                    '${s.lastRefresh == null ? 'Mis à jour à chaque ouverture' : 'Dernière mise à jour à ${s.lastRefresh!.hour.toString().padLeft(2, '0')}:${s.lastRefresh!.minute.toString().padLeft(2, '0')}'}'
-                    ' · automatique chaque nuit à 1 h',
-                    style: const TextStyle(color: C.muted, fontSize: 12.5),
-                  ),
-                  onTap: () {
-                    s.status = null;
-                    s.loadCatalog();
-                  },
-                ),
-                ListTile(
-                  leading: const Icon(Icons.swap_horiz_rounded),
-                  title: const Text('Changer de compte / se déconnecter'),
-                  onTap: s.logout,
-                ),
-              ]),
-              _Section('Lecture', [
-                ListTile(
-                  leading: const Icon(Icons.stream_rounded),
-                  title: const Text('Format des chaînes en direct'),
-                  subtitle: Text(s.preferHls
-                      ? 'HLS (.m3u8) — plus stable sur certains serveurs'
-                      : 'MPEG-TS (.ts) — zapping plus rapide'),
-                  onTap: () => _pick<bool>(
-                    context,
-                    'Format live',
-                    const [MapEntry(false, 'MPEG-TS (.ts)'), MapEntry(true, 'HLS (.m3u8)')],
-                    s.preferHls,
-                    s.setPreferHls,
-                  ),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.badge_outlined),
-                  title: const Text('Identité du lecteur (User-Agent)'),
-                  subtitle: Text("$uaName — à changer si ton serveur bloque l'appli"),
-                  onTap: () => _pick<String>(
-                    context,
-                    'User-Agent',
-                    [for (final e in userAgentPresets.entries) MapEntry(e.value, e.key)],
-                    s.userAgent,
-                    s.setUserAgent,
-                  ),
-                ),
-                SwitchListTile(
-                  secondary: const Icon(Icons.developer_board_rounded),
-                  title: const Text('Décodage matériel'),
-                  subtitle: const Text("Plus fluide. Désactive-le si l'image est verte, noire ou saccadée"),
-                  value: s.hwDecode,
-                  onChanged: s.setHwDecode,
-                ),
-                ListTile(
-                  leading: const Icon(Icons.memory_rounded),
-                  title: const Text('Mémoire tampon'),
-                  subtitle: Text('${s.bufferMb} Mo — plus = moins de coupures, mais plus de RAM'),
-                  onTap: () => _pick<int>(
-                    context,
-                    'Mémoire tampon',
-                    const [
-                      MapEntry(32, '32 Mo (Fire TV Stick ancien)'),
-                      MapEntry(64, '64 Mo (recommandé)'),
-                      MapEntry(128, '128 Mo'),
-                      MapEntry(256, '256 Mo (box puissante)'),
-                    ],
-                    s.bufferMb,
-                    s.setBufferMb,
-                  ),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.record_voice_over_outlined),
-                  title: const Text('Langue audio préférée'),
-                  subtitle: Text(s.audioLang.isEmpty && s.audioTitle.isEmpty
-                      ? 'Automatique — choisis une piste pendant un film, elle sera retenue'
-                      : '${s.audioTitle.isNotEmpty ? s.audioTitle : s.audioLang} (appuie pour réinitialiser)'),
-                  onTap: () => s.setAudioPref('', ''),
-                ),
-              ]),
-              _Section('Apparence et contenu', [
-                if (Native.canSwitchIcon) const _IconChooser(),
-                SwitchListTile(
-                  secondary: const Icon(Icons.shield_outlined),
-                  title: const Text('Masquer les catégories adultes'),
-                  subtitle: Text(s.profile.kids
-                      ? 'Toujours actif sur un profil enfant'
-                      : 'Cache les catégories « XXX », « Adultes », « +18 »…'),
-                  value: s.hideAdult || s.profile.kids,
-                  onChanged: s.profile.kids ? null : s.setHideAdult,
-                ),
-              ]),
-              _Section('À propos', [
-                const ListTile(
-                  leading: Icon(Icons.info_outline_rounded),
-                  title: Text('UTOPIA 1.0.$kBuild'),
-                  subtitle: Text('Lecteur IPTV Xtream Codes. Aucun contenu fourni : tu utilises ton propre abonnement.'),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.bug_report_outlined),
-                  title: const Text('Journal des erreurs'),
-                  subtitle: Text(ErrorLog.entries.isEmpty
-                      ? 'Aucune erreur enregistrée'
-                      : '${ErrorLog.entries.length} erreur(s) — à m\'envoyer si quelque chose plante'),
-                  onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const _ErrorLogPage())),
-                ),
-                if (Updater.supported)
-                  ListTile(
-                    leading: const Icon(Icons.system_update_rounded),
-                    title: const Text('Rechercher une mise à jour'),
-                    onTap: () async {
-                      final info = await withLoading(context, Updater.check());
-                      if (!context.mounted) return;
-                      if (info == null) {
-                        showToast(context, "Tu as déjà la dernière version");
-                      } else {
-                        await Updater.offer(context, info);
-                      }
-                    },
-                  ),
-              ]),
-              const SizedBox(height: 40),
-            ],
-          ),
+        final rows = _rows(context, AppState.I);
+        return ListView(
+          padding: EdgeInsets.fromLTRB(wide ? 28 : 8, wide ? 28 : 8, wide ? 40 : 8, 40),
+          children: [
+            if (wide)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
+                child: Text(sec.title, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+              ),
+            ConstrainedBox(constraints: const BoxConstraints(maxWidth: 820), child: Column(children: rows)),
+          ],
         );
       },
     );
   }
+
+  List<Widget> _rows(BuildContext context, AppState s) {
+    switch (sec.id) {
+      case 'profil':
+        return [
+          _RowShell(
+            onTap: () {
+              Navigator.of(context).popUntil((r) => r.isFirst);
+              s.askProfile();
+            },
+            builder: (f) => Row(
+              children: [
+                ProfileAvatar(profile: s.profile, size: 44),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(s.profile.name,
+                          style: TextStyle(color: f ? Colors.black : Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
+                      Text(
+                          s.profile.kids
+                              ? 'Profil enfant · appuie pour changer de profil'
+                              : '${s.profiles.length} profil${s.profiles.length > 1 ? 's' : ''} sur cet appareil · appuie pour changer',
+                          style: TextStyle(color: f ? Colors.black54 : C.muted, fontSize: 12.5)),
+                    ],
+                  ),
+                ),
+                Icon(Icons.swap_horiz_rounded, color: f ? Colors.black54 : C.muted),
+              ],
+            ),
+          ),
+          _Row(
+            icon: Icons.manage_accounts_rounded,
+            title: 'Ajouter ou modifier des profils',
+            subtitle: 'Nom, couleur, profil enfant. Chaque profil a sa liste et son historique.',
+            chevron: true,
+            onTap: () async {
+              if (s.profile.kids && !await checkPin(context, reason: 'Pour gérer les profils')) return;
+              if (!context.mounted) return;
+              Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ProfilesScreen(startInEdit: true)));
+            },
+          ),
+        ];
+
+      case 'compte':
+        final a = s.current;
+        final st = s.status;
+        final hours = [for (var h = -1; h <= 6; h++) MapEntry(h, h < 0 ? 'Jamais' : 'Chaque nuit à $h h')];
+        return [
+          _Row(
+            icon: Icons.dns_rounded,
+            title: a?.name ?? 'Compte',
+            subtitle: '${a?.username ?? ''}\n${a?.server ?? ''}',
+          ),
+          if (st != null) ...[
+            _Row(
+              icon: Icons.event_available_rounded,
+              title: st.expires != null ? 'Expire le ${_date(st.expires!)}' : "Pas de date d'expiration",
+              subtitle: st.expires == null
+                  ? 'Abonnement ${st.status.isEmpty ? 'actif' : st.status}'
+                  : 'Il reste ${st.expires!.difference(DateTime.now()).inDays.clamp(0, 99999)} jours · statut : ${st.status.isEmpty ? '?' : st.status}',
+            ),
+            _Row(
+              icon: Icons.devices_rounded,
+              title: 'Écrans connectés : ${st.activeConnections} / ${st.maxConnections}',
+              subtitle: 'Nombre de lectures en même temps autorisées par ton abonnement',
+            ),
+          ],
+          const _Group('Catalogue'),
+          _Row(
+            icon: Icons.refresh_rounded,
+            title: s.refreshing || s.loading ? 'Mise à jour en cours…' : 'Recharger maintenant',
+            subtitle: s.lastRefresh == null
+                ? 'Chaînes, films et séries'
+                : 'Dernière mise à jour à ${_two(s.lastRefresh!.hour)}:${_two(s.lastRefresh!.minute)}',
+            onTap: s.refreshing || s.loading
+                ? null
+                : () {
+                    s.status = null;
+                    s.loadCatalog();
+                  },
+          ),
+          _Row(
+            icon: Icons.schedule_rounded,
+            title: 'Recharge automatique',
+            subtitle: "Pour voir les nouveautés sans rien faire (si l'appli est ouverte, sinon au lancement suivant)",
+            value: _label(hours, s.refreshHour),
+            onTap: () => _pick(context, 'Recharge automatique', hours, s.refreshHour, (v) async {
+              await s.setOpt('refreshHour', v);
+              s.rescheduleRefresh?.call();
+            }),
+          ),
+          const _Group('Compte'),
+          _Row(
+            icon: Icons.logout_rounded,
+            title: 'Changer de compte / se déconnecter',
+            subtitle: 'Tes profils et ta progression restent enregistrés',
+            danger: true,
+            onTap: s.logout,
+          ),
+        ];
+
+      case 'lecture':
+        final steps = [for (final v in [5, 10, 15, 30]) MapEntry(v, '$v secondes')];
+        final delays = [for (final v in [5, 10, 15, 20, 30]) MapEntry(v, '$v secondes')];
+        const skips = [
+          MapEntry(0, 'Bouton « Passer »'),
+          MapEntry(1, 'Automatique'),
+          MapEntry(2, 'Désactivé'),
+        ];
+        const langs = [
+          MapEntry('', 'Automatique'),
+          MapEntry('fr', 'Français'),
+          MapEntry('en', 'Anglais'),
+          MapEntry('es', 'Espagnol'),
+          MapEntry('pt', 'Portugais'),
+          MapEntry('it', 'Italien'),
+          MapEntry('de', 'Allemand'),
+          MapEntry('ar', 'Arabe'),
+        ];
+        final subLangs = [const MapEntry('', 'Désactivés'), ...langs.skip(1)];
+        final sizes = [for (final v in [75, 100, 125, 150, 175]) MapEntry(v, '$v %')];
+        const fits = [
+          MapEntry(0, 'Original'),
+          MapEntry(1, 'Remplir (zoom)'),
+          MapEntry(2, "Étirer à l'écran"),
+          MapEntry(3, 'Forcer 16:9'),
+          MapEntry(4, 'Forcer 4:3'),
+        ];
+        const buffers = [
+          MapEntry(32, '32 Mo (petite box)'),
+          MapEntry(64, '64 Mo (recommandé)'),
+          MapEntry(128, '128 Mo'),
+          MapEntry(256, '256 Mo (box puissante)'),
+        ];
+        final audioNow = s.audioTitle.isNotEmpty ? s.audioTitle : (langName(s.audioLang).isEmpty ? 'Automatique' : langName(s.audioLang));
+        final uaName = userAgentPresets.entries
+            .firstWhere((e) => e.value == s.userAgent, orElse: () => const MapEntry('Personnalisé', ''))
+            .key;
+        return [
+          const _Group('Séries'),
+          _Row(
+            icon: Icons.skip_next_rounded,
+            title: "Lecture automatique de l'épisode suivant",
+            subtitle: 'Un compte à rebours apparaît pendant le générique de fin',
+            toggle: s.autoNext,
+            onTap: () => s.setOpt('autoNext', !s.autoNext),
+          ),
+          _Row(
+            icon: Icons.timer_outlined,
+            title: 'Délai avant l\'épisode suivant',
+            value: _label(delays, s.autoNextDelay),
+            onTap: s.autoNext ? () => _pick(context, 'Délai', delays, s.autoNextDelay, (v) => s.setOpt('autoNextDelay', v)) : null,
+          ),
+          _Row(
+            icon: Icons.fast_forward_rounded,
+            title: "Passer l'intro et le récap",
+            subtitle: 'Timings de la base communautaire TheIntroDB, sinon appris quand tu passes l\'intro toi-même',
+            value: _label(skips, s.skipMode),
+            onTap: () => _pick(context, "Passer l'intro", skips, s.skipMode, (v) => s.setOpt('skipMode', v)),
+          ),
+          const _Group('Commandes'),
+          _Row(
+            icon: Icons.forward_10_rounded,
+            title: 'Avance / retour rapide',
+            subtitle: 'Flèches gauche/droite et double appui',
+            value: _label(steps, s.seekStep),
+            onTap: () => _pick(context, 'Avance / retour rapide', steps, s.seekStep, (v) => s.setOpt('seekStep', v)),
+          ),
+          _Row(
+            icon: Icons.aspect_ratio_rounded,
+            title: "Format d'image par défaut",
+            value: _label(fits, s.fitMode.clamp(0, 4)),
+            onTap: () => _pick(context, "Format d'image", fits, s.fitMode.clamp(0, 4), (v) async {
+              await s.setFitMode(v);
+              s.touch();
+            }),
+          ),
+          const _Group('Langues'),
+          _Row(
+            icon: Icons.record_voice_over_rounded,
+            title: 'Langue audio préférée',
+            subtitle: 'Choisie automatiquement quand le film en propose plusieurs',
+            value: audioNow,
+            onTap: () => _pick(context, 'Langue audio', langs, s.audioTitle.isNotEmpty ? '' : s.audioLang,
+                (v) => s.setAudioPref(v, '')),
+          ),
+          _Row(
+            icon: Icons.subtitles_rounded,
+            title: 'Sous-titres par défaut',
+            value: _label(subLangs, s.subtitleLang),
+            onTap: () => _pick(context, 'Sous-titres', subLangs, s.subtitleLang, s.setSubtitlePref),
+          ),
+          _Row(
+            icon: Icons.format_size_rounded,
+            title: 'Taille des sous-titres',
+            value: _label(sizes, s.subSize),
+            onTap: () => _pick(context, 'Taille des sous-titres', sizes, s.subSize, (v) => s.setOpt('subSize', v)),
+          ),
+          _Row(
+            icon: Icons.rectangle_rounded,
+            title: 'Fond noir derrière les sous-titres',
+            subtitle: 'Plus lisible sur les images claires',
+            toggle: s.subBackground,
+            onTap: () => s.setOpt('subBackground', !s.subBackground),
+          ),
+          const _Group('Technique'),
+          _Row(
+            icon: Icons.developer_board_rounded,
+            title: 'Décodage matériel',
+            subtitle: "Plus fluide. Désactive-le si l'image est verte, noire ou saccadée",
+            toggle: s.hwDecode,
+            onTap: () => s.setHwDecode(!s.hwDecode),
+          ),
+          _Row(
+            icon: Icons.memory_rounded,
+            title: 'Mémoire tampon',
+            subtitle: 'Plus = moins de coupures, mais plus de mémoire utilisée',
+            value: _label(buffers, s.bufferMb),
+            onTap: () => _pick(context, 'Mémoire tampon', buffers, s.bufferMb, s.setBufferMb),
+          ),
+          _Row(
+            icon: Icons.stream_rounded,
+            title: 'Format des chaînes en direct',
+            subtitle: 'HLS est parfois plus stable, MPEG-TS zappe plus vite',
+            value: s.preferHls ? 'HLS (.m3u8)' : 'MPEG-TS (.ts)',
+            onTap: () => _pick(context, 'Format des chaînes', const [MapEntry(false, 'MPEG-TS (.ts)'), MapEntry(true, 'HLS (.m3u8)')],
+                s.preferHls, s.setPreferHls),
+          ),
+          _Row(
+            icon: Icons.badge_rounded,
+            title: 'Identité du lecteur (User-Agent)',
+            subtitle: "À changer seulement si ton serveur bloque l'appli",
+            value: uaName,
+            onTap: () => _pick(context, 'User-Agent', [for (final e in userAgentPresets.entries) MapEntry(e.value, e.key)],
+                s.userAgent, s.setUserAgent),
+          ),
+        ];
+
+      case 'direct':
+        const sorts = [MapEntry(0, 'Numéro du serveur'), MapEntry(1, 'Ordre alphabétique')];
+        return [
+          _Row(
+            icon: Icons.swap_vert_rounded,
+            title: 'Zapper avec haut / bas',
+            subtitle: 'Pendant une chaîne : un bandeau montre la chaîne et le programme, elle se lance quand tu t\'arrêtes',
+            toggle: s.zapping,
+            onTap: () => s.setOpt('zapping', !s.zapping),
+          ),
+          _Row(
+            icon: Icons.import_export_rounded,
+            title: 'Inverser le sens du zapping',
+            subtitle: s.zapInvert ? 'Haut = chaîne suivante' : 'Haut = chaîne précédente',
+            toggle: s.zapInvert,
+            onTap: s.zapping ? () => s.setOpt('zapInvert', !s.zapInvert) : null,
+          ),
+          _Row(
+            icon: Icons.sort_rounded,
+            title: 'Ordre des chaînes',
+            value: _label(sorts, s.channelSort),
+            onTap: () => _pick(context, 'Ordre des chaînes', sorts, s.channelSort, (v) => s.setOpt('channelSort', v, refilter: true)),
+          ),
+          _Row(
+            icon: Icons.history_rounded,
+            title: 'Effacer les chaînes récentes',
+            subtitle: '${s.recentChannels.length} chaîne${s.recentChannels.length > 1 ? 's' : ''} dans l\'historique',
+            danger: true,
+            onTap: s.recentChannels.isEmpty
+                ? null
+                : () {
+                    s.clearRecentChannels();
+                    showToast(context, 'Chaînes récentes effacées');
+                  },
+          ),
+        ];
+
+      case 'accueil':
+        const rails = [
+          MapEntry('continue', 'Continuer à regarder'),
+          MapEntry('top10', 'Top 10 de la semaine'),
+          MapEntry('newepisodes', 'Nouveaux épisodes'),
+          MapEntry('mychannels', 'Mes chaînes (favoris)'),
+          MapEntry('recents', 'Chaînes récentes'),
+          MapEntry('mylist', 'Ma liste'),
+          MapEntry('newmovies', 'Films ajoutés récemment'),
+          MapEntry('newseries', 'Séries mises à jour'),
+          MapEntry('categories', 'Lignes par catégorie'),
+        ];
+        final hidden = s.hiddenRails;
+        return [
+          const _Group('Lignes affichées'),
+          for (final r in rails)
+            _Row(
+              icon: Icons.view_day_rounded,
+              title: r.value,
+              subtitle: r.key == 'top10' && !Tmdb.available ? 'Nécessite une clé TMDB (voir À propos)' : '',
+              toggle: !hidden.contains(r.key),
+              onTap: () => s.setRailHidden(r.key, !hidden.contains(r.key)),
+            ),
+          const _Group('Animations'),
+          _Row(
+            icon: Icons.animation_rounded,
+            title: "Image animée en haut de l'accueil",
+            subtitle: s.lite ? 'Désactivée en mode léger (Performances)' : "Léger zoom lent sur l'image du titre sélectionné",
+            toggle: s.opt('animations', true) && !s.lite,
+            onTap: s.lite ? null : () => s.setOpt('animations', !s.opt('animations', true)),
+          ),
+          _Row(
+            icon: Icons.movie_filter_rounded,
+            title: 'Bandes-annonces automatiques',
+            subtitle: "Sur la fiche d'un film ou d'une série, après 3 secondes",
+            toggle: s.trailers,
+            onTap: () => s.setOpt('trailers', !s.trailers),
+          ),
+          _Row(
+            icon: Icons.volume_up_rounded,
+            title: 'Son des bandes-annonces',
+            subtitle: 'Désactivé conseillé : tu peux toujours l\'activer avec le bouton 🔊',
+            toggle: s.trailerSound,
+            onTap: s.trailers ? () => s.setOpt('trailerSound', !s.trailerSound) : null,
+          ),
+        ];
+
+      case 'apparence':
+        return [
+          const _Group('Couleur'),
+          const _ThemePicker(),
+          if (Native.canSwitchIcon) ...[const _Group("Icône de l'appli"), const _IconChooser()],
+          const _Group('Affiches'),
+          _Row(
+            icon: Icons.new_releases_rounded,
+            title: 'Badges sur les affiches',
+            subtitle: '« Nouveau », « Nouvel épisode », 4K, HDR',
+            toggle: s.badges,
+            onTap: () => s.setOpt('badges', !s.badges),
+          ),
+        ];
+
+      case 'contenu':
+        final hc = s.hiddenCats;
+        int count(String t) => hc.where((k) => k.startsWith('$t:')).length;
+        String hint(String t) => count(t) == 0 ? 'Aucune masquée' : '${count(t)} masquée${count(t) > 1 ? 's' : ''}';
+        return [
+          const _Group('Catégories masquées'),
+          _Row(
+            icon: Icons.live_tv_rounded,
+            title: 'Catégories de chaînes',
+            value: hint('live'),
+            onTap: () => _openCats(context, 'live', 'Catégories de chaînes'),
+          ),
+          _Row(
+            icon: Icons.movie_rounded,
+            title: 'Catégories de films',
+            value: hint('vod'),
+            onTap: () => _openCats(context, 'vod', 'Catégories de films'),
+          ),
+          _Row(
+            icon: Icons.video_library_rounded,
+            title: 'Catégories de séries',
+            value: hint('series'),
+            onTap: () => _openCats(context, 'series', 'Catégories de séries'),
+          ),
+          const _Group('Contenus sensibles'),
+          _Row(
+            icon: Icons.no_adult_content_rounded,
+            title: 'Masquer les contenus adultes',
+            subtitle: s.profile.kids ? 'Toujours actif sur un profil enfant' : 'Catégories « XXX », « Adultes », « +18 »…',
+            toggle: s.hideAdult || s.profile.kids,
+            onTap: s.profile.kids
+                ? null
+                : () async {
+                    if (s.hideAdult && !await checkPin(context, reason: 'Pour afficher les contenus adultes')) return;
+                    s.setHideAdult(!s.hideAdult);
+                  },
+          ),
+          const _Group('Recherche'),
+          _Row(
+            icon: Icons.manage_search_rounded,
+            title: "Effacer l'historique de recherche",
+            subtitle: '${s.searchHistory.length} recherche${s.searchHistory.length > 1 ? 's' : ''}',
+            danger: true,
+            onTap: s.searchHistory.isEmpty ? null : s.clearSearchHistory,
+          ),
+        ];
+
+      case 'parental':
+        final has = s.pin.isNotEmpty;
+        return [
+          _Row(
+            icon: has ? Icons.lock_rounded : Icons.lock_open_rounded,
+            title: has ? 'Code PIN activé' : 'Aucun code PIN',
+            subtitle: 'Le code est demandé pour afficher les contenus adultes, quitter un profil enfant '
+                'et gérer les profils depuis un profil enfant.',
+          ),
+          _Row(
+            icon: Icons.pin_rounded,
+            title: has ? 'Changer le code' : 'Créer un code à 4 chiffres',
+            chevron: true,
+            onTap: () async {
+              if (has && !await checkPin(context, reason: 'Code actuel')) return;
+              if (!context.mounted) return;
+              final a = await askPin(context, title: 'Nouveau code');
+              if (a == null || !context.mounted) return;
+              final b = await askPin(context, title: 'Confirme le code');
+              if (b == null || !context.mounted) return;
+              if (a != b) {
+                showToast(context, 'Les deux codes sont différents', icon: Icons.error_outline_rounded);
+                return;
+              }
+              await s.setOpt('pin', a);
+              if (context.mounted) showToast(context, 'Code PIN enregistré');
+            },
+          ),
+          if (has)
+            _Row(
+              icon: Icons.no_encryption_rounded,
+              title: 'Supprimer le code',
+              danger: true,
+              onTap: () async {
+                if (!await checkPin(context, reason: 'Pour supprimer le code')) return;
+                await s.setOpt('pin', '');
+                if (context.mounted) showToast(context, 'Code PIN supprimé');
+              },
+            ),
+        ];
+
+      case 'sauvegarde':
+        final last = DateTime.tryParse(s.optStr('backupLast', ''));
+        return [
+          _Row(
+            icon: Icons.info_outline_rounded,
+            title: 'Facultatif',
+            subtitle: Backup.supported
+                ? 'Garde dans un fichier tes profils, ta progression, tes listes, tes réglages et tes comptes. '
+                    'Le fichier reste sur l\'appareil même si tu désinstalles l\'appli '
+                    '(Android : Téléchargements/UTOPIA · iPhone : app Fichiers › UTOPIA).'
+                : "La sauvegarde n'est pas disponible sur cet appareil.",
+          ),
+          _Row(
+            icon: Icons.backup_rounded,
+            title: 'Activer la sauvegarde sur cet appareil',
+            toggle: s.backupEnabled,
+            onTap: Backup.supported ? () => s.setOpt('backup', !s.backupEnabled) : null,
+          ),
+          if (s.backupEnabled) ...[
+            _Row(
+              icon: Icons.save_alt_rounded,
+              title: 'Sauvegarder maintenant',
+              subtitle: last == null ? 'Aucune sauvegarde pour le moment' : 'Dernière : ${_date(last)} à ${_two(last.hour)}:${_two(last.minute)}',
+              onTap: () async {
+                final where = await withLoading(context, Backup.save());
+                if (where != null && context.mounted) showToast(context, 'Sauvegardé dans $where');
+              },
+            ),
+            _Row(
+              icon: Icons.nightlight_round,
+              title: 'Sauvegarde automatique chaque nuit',
+              toggle: s.backupAuto,
+              onTap: () => s.setOpt('backupAuto', !s.backupAuto),
+            ),
+          ],
+          _Row(
+            icon: Icons.restore_rounded,
+            title: 'Restaurer une sauvegarde',
+            subtitle: "Remplace les données de l'appli par celles du fichier",
+            onTap: Backup.supported ? () => _restore(context) : null,
+          ),
+        ];
+
+      case 'perf':
+        final auto = 'Automatique (${s.lowEndDevice ? 'appareil léger détecté' : 'appareil puissant'})';
+        final modes = [MapEntry(0, auto), const MapEntry(1, 'Léger — fluidité maximale'), const MapEntry(2, 'Qualité maximale')];
+        return [
+          _Row(
+            icon: Icons.speed_rounded,
+            title: 'Mode de fonctionnement',
+            subtitle: 'Léger : pas de fonds flous, d\'ombres ni d\'animations décoratives. Idéal pour Fire TV Stick.',
+            value: _label(modes, s.perfMode),
+            onTap: () => _pick(context, 'Mode', modes, s.perfMode, (v) async {
+              await s.setOpt('perf', v);
+              rebuildEverything();
+            }),
+          ),
+          const _Group('Stockage'),
+          _Row(
+            icon: Icons.image_rounded,
+            title: 'Vider le cache des images',
+            subtitle: 'Libère de la place ; les affiches seront retéléchargées',
+            onTap: () async {
+              PaintingBinding.instance.imageCache.clear();
+              await DefaultCacheManager().emptyCache();
+              if (context.mounted) showToast(context, 'Cache des images vidé');
+            },
+          ),
+          _Row(
+            icon: Icons.cloud_download_rounded,
+            title: 'Retélécharger tout le catalogue',
+            subtitle: 'Si des chaînes ou des films semblent manquer',
+            onTap: s.refreshing || s.loading
+                ? null
+                : () {
+                    s.status = null;
+                    s.loadCatalog(force: true);
+                    showToast(context, 'Téléchargement du catalogue…', icon: Icons.cloud_download_rounded);
+                  },
+          ),
+        ];
+
+      default: // à propos
+        return [
+          _Row(
+            icon: Icons.info_rounded,
+            title: 'UTOPIA 1.0.$kBuild',
+            subtitle: 'Lecteur IPTV Xtream Codes. Aucun contenu fourni : tu utilises ton propre abonnement.',
+          ),
+          if (Updater.supported) ...[
+            _Row(
+              icon: Icons.system_update_rounded,
+              title: 'Rechercher une mise à jour',
+              chevron: true,
+              onTap: () async {
+                final info = await withLoading(context, Updater.check());
+                if (!context.mounted) return;
+                if (info == null) {
+                  showToast(context, 'Tu as déjà la dernière version');
+                } else {
+                  await Updater.offer(context, info);
+                }
+              },
+            ),
+            _Row(
+              icon: Icons.update_rounded,
+              title: 'Proposer les mises à jour au lancement',
+              toggle: s.autoUpdate,
+              onTap: () => s.setOpt('autoUpdate', !s.autoUpdate),
+            ),
+          ],
+          _Row(
+            icon: Icons.bug_report_rounded,
+            title: 'Journal des erreurs',
+            subtitle: ErrorLog.entries.isEmpty ? 'Aucune erreur enregistrée' : '${ErrorLog.entries.length} erreur(s) — à envoyer si quelque chose plante',
+            chevron: true,
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const _ErrorLogPage())),
+          ),
+          _Row(
+            icon: Icons.key_rounded,
+            title: 'Clé TMDB (avancé)',
+            subtitle: Tmdb.available
+                ? 'Top 10 et bandes-annonces activés'
+                : 'Facultatif : active le Top 10 et plus de bandes-annonces',
+            value: s.tmdbKeyCustom.isEmpty ? (Tmdb.builtIn ? 'Intégrée' : 'Aucune') : 'Personnelle',
+            onTap: () => _editTmdbKey(context),
+          ),
+          const _Row(
+            icon: Icons.favorite_rounded,
+            title: 'Crédits',
+            subtitle: "Ce produit utilise l'API TMDB mais n'est ni approuvé ni certifié par TMDB. "
+                'Timings des intros : TheIntroDB (communauté). Police : Inter.',
+          ),
+        ];
+    }
+  }
+
+  void _openCats(BuildContext context, String type, String title) {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => _HiddenCatsPage(type: type, title: title)));
+  }
+
+  Future<void> _restore(BuildContext context) async {
+    try {
+      var found = await withLoading(context, Backup.find());
+      if (found == null && context.mounted) found = await withLoading(context, Backup.find(pick: true));
+      if (!context.mounted) return;
+      if (found == null) {
+        showToast(context, 'Aucune sauvegarde trouvée', icon: Icons.search_off_rounded);
+        return;
+      }
+      final (date, prefs) = found;
+      var ok = false;
+      await showPanel(context,
+          title: 'Restaurer la sauvegarde ?',
+          subtitle: date == null ? '' : 'Du ${_date(date)} à ${_two(date.hour)}:${_two(date.minute)}',
+          sections: [
+            PanelSection('', [
+              PanelOption(label: 'Oui, restaurer', icon: Icons.restore_rounded, onTap: () => ok = true),
+              PanelOption(label: 'Annuler', icon: Icons.close_rounded, onTap: () {}),
+            ]),
+          ]);
+      if (!ok || !context.mounted) return;
+      Navigator.of(context).popUntil((r) => r.isFirst);
+      await Backup.restore(prefs);
+      AppState.I.loadCatalog();
+    } catch (e) {
+      if (context.mounted) showToast(context, 'Restauration impossible : $e', icon: Icons.error_outline_rounded);
+    }
+  }
+
+  Future<void> _editTmdbKey(BuildContext context) async {
+    final c = TextEditingController(text: AppState.I.tmdbKeyCustom);
+    final v = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Clé TMDB'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Clé « API v3 » gratuite de themoviedb.org. Laisse vide pour utiliser la clé intégrée.',
+                style: TextStyle(color: C.muted, fontSize: 13)),
+            const SizedBox(height: 12),
+            TextField(controller: c, autofocus: true, decoration: const InputDecoration(hintText: 'Clé API v3')),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annuler')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const Text('Enregistrer')),
+        ],
+      ),
+    );
+    if (v == null) return;
+    await AppState.I.setOpt('tmdbKey', v);
+    Tmdb.reset();
+  }
 }
 
-class _Section extends StatelessWidget {
-  final String title;
-  final List<Widget> children;
-  const _Section(this.title, this.children);
+/// Choix de la couleur de l'appli.
+class _ThemePicker extends StatelessWidget {
+  const _ThemePicker();
 
   @override
   Widget build(BuildContext context) {
+    final cur = AppState.I.themeIndex;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      padding: const EdgeInsets.fromLTRB(10, 4, 10, 4),
+      child: Wrap(
+        spacing: 10,
+        runSpacing: 10,
         children: [
-          SectionTitle(title.toUpperCase(), padding: const EdgeInsets.fromLTRB(8, 4, 8, 8)),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 820),
-            child: Material(
-              color: C.surface,
-              borderRadius: BorderRadius.circular(12),
-              clipBehavior: Clip.antiAlias,
-              child: Column(children: children),
+          for (var i = 0; i < appThemes.length; i++)
+            Focusable(
+              radius: 16,
+              focusScale: 1.06,
+              onTap: () => AppState.I.setTheme(i),
+              child: Container(
+                width: 104,
+                padding: const EdgeInsets.fromLTRB(10, 12, 10, 10),
+                decoration: BoxDecoration(
+                  color: i == cur ? Colors.white.withValues(alpha: 0.1) : Colors.white.withValues(alpha: 0.03),
+                  border: Border.all(color: i == cur ? appThemes[i].a : Colors.white10, width: 2),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Column(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: LinearGradient(colors: [appThemes[i].b, appThemes[i].a, appThemes[i].c]),
+                      ),
+                      child: i == cur ? const Icon(Icons.check_rounded, color: Colors.white) : null,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(appThemes[i].name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 12.5, fontWeight: i == cur ? FontWeight.w800 : FontWeight.w500)),
+                  ],
+                ),
+              ),
             ),
-          ),
         ],
+      ),
+    );
+  }
+}
+
+/// Liste des catégories avec interrupteur « afficher ».
+class _HiddenCatsPage extends StatefulWidget {
+  final String type;
+  final String title;
+  const _HiddenCatsPage({required this.type, required this.title});
+
+  @override
+  State<_HiddenCatsPage> createState() => _HiddenCatsPageState();
+}
+
+class _HiddenCatsPageState extends State<_HiddenCatsPage> {
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.title), backgroundColor: C.bg),
+      body: ListenableBuilder(
+        listenable: AppState.I,
+        builder: (context, _) {
+          final s = AppState.I;
+          final cats = s.allCats(widget.type);
+          final hidden = s.hiddenCats;
+          final hiddenHere = cats.where((c) => hidden.contains('${widget.type}:${c.id}')).toList();
+          if (cats.isEmpty) return const EmptyState(Icons.category_outlined, 'Aucune catégorie.');
+          return ListView(
+            padding: EdgeInsets.symmetric(horizontal: isWide(context) ? 40 : 8, vertical: 12),
+            children: [
+              _Row(
+                icon: Icons.visibility_rounded,
+                title: 'Tout afficher',
+                subtitle: '${hiddenHere.length} catégorie${hiddenHere.length > 1 ? 's' : ''} masquée${hiddenHere.length > 1 ? 's' : ''} sur ${cats.length}',
+                onTap: hiddenHere.isEmpty
+                    ? null
+                    : () async {
+                        for (final c in hiddenHere) {
+                          await s.setCatHidden('${widget.type}:${c.id}', false);
+                        }
+                      },
+              ),
+              const _Group('Appuie sur une catégorie pour la masquer ou l\'afficher'),
+              for (final XCategory c in cats)
+                _Row(
+                  icon: Icons.folder_rounded,
+                  title: c.name,
+                  toggle: !hidden.contains('${widget.type}:${c.id}'),
+                  onTap: () => s.setCatHidden('${widget.type}:${c.id}', !hidden.contains('${widget.type}:${c.id}')),
+                ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -269,7 +1153,7 @@ class _IconChooserState extends State<_IconChooser> {
       await Native.setAltIcon(v);
       if (mounted) {
         setState(() => alt = v);
-        showToast(context, "Icône changée. Elle peut mettre quelques secondes à s'afficher sur l'écran d'accueil.");
+        showToast(context, "Icône changée. Elle peut mettre quelques secondes à s'afficher.");
       }
     } catch (e) {
       if (mounted) showToast(context, "Impossible de changer l'icône : $e");
@@ -308,29 +1192,16 @@ class _IconChooserState extends State<_IconChooser> {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      padding: const EdgeInsets.fromLTRB(10, 4, 10, 4),
+      child: Row(
         children: [
-          const Row(
-            children: [
-              Icon(Icons.apps_rounded),
-              SizedBox(width: 16),
-              Text("Icône de l'appli", style: TextStyle(fontSize: 16)),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              _option('assets/icon.png', 'UTOPIA', false),
-              const SizedBox(width: 14),
-              _option('assets/alt_icon.png', 'Perso', true),
-              if (busy) ...[
-                const SizedBox(width: 16),
-                const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
-              ],
-            ],
-          ),
+          _option('assets/icon.png', 'UTOPIA', false),
+          const SizedBox(width: 14),
+          _option('assets/alt_icon.png', 'Perso', true),
+          if (busy) ...[
+            const SizedBox(width: 16),
+            const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+          ],
         ],
       ),
     );

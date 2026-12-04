@@ -4,6 +4,7 @@ import '../core/app_state.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
+import '../widgets/pin_pad.dart';
 import '../widgets/tv_text_field.dart';
 
 const avatarGradients = <List<Color>>[
@@ -86,7 +87,13 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
   }
 
   Future<void> _choose(Profile p) async {
-    if (editing) return _edit(p);
+    if (editing) {
+      if (AppState.I.profile.kids && !await checkPin(context, reason: 'Pour modifier les profils')) return;
+      return _edit(p);
+    }
+    // Quitter un profil enfant pour un profil adulte : code parental
+    final cur = AppState.I.profile;
+    if (cur.kids && !p.kids && cur.id != p.id && !await checkPin(context, reason: 'Pour quitter le profil enfant')) return;
     await AppState.I.selectProfile(p);
     if (mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
   }

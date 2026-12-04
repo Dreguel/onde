@@ -90,6 +90,7 @@ class LiveChannel {
   final String epgId;
   final int num;
   final bool hasArchive;
+  final int archiveDays; // nombre de jours de replay
 
   LiveChannel({
     required this.id,
@@ -99,6 +100,7 @@ class LiveChannel {
     required this.epgId,
     required this.num,
     required this.hasArchive,
+    this.archiveDays = 0,
   });
 
   factory LiveChannel.fromJson(Map<String, dynamic> j) => LiveChannel(
@@ -109,6 +111,7 @@ class LiveChannel {
         epgId: asStr(j['epg_channel_id']),
         num: asInt(j['num']),
         hasArchive: asInt(j['tv_archive']) == 1,
+        archiveDays: asInt(j['tv_archive_duration']),
       );
 }
 
@@ -153,6 +156,7 @@ class Series {
   final String year;
   final String backdrop;
   final int lastModified;
+  final int tmdb; // identifiant TMDB si le serveur le donne (0 sinon)
 
   Series({
     required this.id,
@@ -165,6 +169,7 @@ class Series {
     required this.year,
     required this.backdrop,
     required this.lastModified,
+    this.tmdb = 0,
   });
 
   factory Series.fromJson(Map<String, dynamic> j) => Series(
@@ -178,6 +183,7 @@ class Series {
         year: firstNonEmpty([j['year'], j['releaseDate'], j['release_date']]),
         backdrop: imageFrom(j['backdrop_path']),
         lastModified: asInt(j['last_modified']),
+        tmdb: asInt(j['tmdb'] ?? j['tmdb_id']),
       );
 }
 
@@ -192,6 +198,7 @@ class MovieInfo {
   final String poster;
   final double rating;
   final String trailer;
+  final int tmdb;
 
   MovieInfo({
     required this.plot,
@@ -204,6 +211,7 @@ class MovieInfo {
     required this.poster,
     required this.rating,
     required this.trailer,
+    this.tmdb = 0,
   });
 
   factory MovieInfo.fromJson(dynamic raw) {
@@ -219,6 +227,7 @@ class MovieInfo {
       poster: firstNonEmpty([imageFrom(j['movie_image']), imageFrom(j['cover_big'])]),
       rating: asDouble(j['rating']),
       trailer: asStr(j['youtube_trailer']),
+      tmdb: asInt(j['tmdb_id'] ?? j['tmdb']),
     );
   }
 }
@@ -267,6 +276,8 @@ class SeriesInfo {
   final String backdrop;
   final String releaseDate;
   final Map<int, List<Episode>> seasons;
+  final int tmdb;
+  final String trailer;
 
   SeriesInfo({
     required this.plot,
@@ -275,6 +286,8 @@ class SeriesInfo {
     required this.backdrop,
     required this.releaseDate,
     required this.seasons,
+    this.tmdb = 0,
+    this.trailer = '',
   });
 
   factory SeriesInfo.fromJson(dynamic raw) {
@@ -310,6 +323,8 @@ class SeriesInfo {
       backdrop: imageFrom(info['backdrop_path']),
       releaseDate: firstNonEmpty([info['releaseDate'], info['release_date']]),
       seasons: seasons,
+      tmdb: asInt(info['tmdb'] ?? info['tmdb_id']),
+      trailer: asStr(info['youtube_trailer']),
     );
   }
 }

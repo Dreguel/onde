@@ -5,12 +5,47 @@ class C {
   static const bg = Color(0xFF08080E);
   static const surface = Color(0xFF15151C);
   static const surface2 = Color(0xFF1F1F29);
-  static const accent = Color(0xFF8B5CF6); // violet
-  static const accent2 = Color(0xFF2DD4BF); // turquoise
-  static const pink = Color(0xFFEC4899);
+  // Couleurs du thème choisi dans les réglages (violet par défaut)
+  static Color accent = const Color(0xFF8B5CF6);
+  static Color accent2 = const Color(0xFF2DD4BF);
+  static Color pink = const Color(0xFFEC4899);
+
+  static void applyTheme(int i) {
+    final t = appThemes[i.clamp(0, appThemes.length - 1)];
+    accent = t.a;
+    accent2 = t.b;
+    pink = t.c;
+  }
   static const text = Color(0xFFF5F5F7);
   static const muted = Color(0xFF9A9AA8);
   static const danger = Color(0xFFEF4444);
+}
+
+class AppTheme {
+  final String name;
+  final Color a, b, c;
+  const AppTheme(this.name, this.a, this.b, this.c);
+}
+
+const appThemes = [
+  AppTheme('Violet', Color(0xFF8B5CF6), Color(0xFF2DD4BF), Color(0xFFEC4899)),
+  AppTheme('Rouge ciné', Color(0xFFE50914), Color(0xFFF97316), Color(0xFFF43F5E)),
+  AppTheme('Bleu', Color(0xFF3B82F6), Color(0xFF22D3EE), Color(0xFF818CF8)),
+  AppTheme('Vert', Color(0xFF10B981), Color(0xFFA3E635), Color(0xFF14B8A6)),
+  AppTheme('Orange', Color(0xFFF97316), Color(0xFFFACC15), Color(0xFFEF4444)),
+  AppTheme('Rose', Color(0xFFEC4899), Color(0xFFF9A8D4), Color(0xFFA855F7)),
+  AppTheme('Or', Color(0xFFEAB308), Color(0xFFFDE68A), Color(0xFFF59E0B)),
+  AppTheme('Glacier', Color(0xFF94A3B8), Color(0xFFE2E8F0), Color(0xFF64748B)),
+];
+
+/// Reconstruit tout l'écran (après un changement de couleur), sans perdre l'état.
+void rebuildEverything() {
+  void visit(Element e) {
+    e.markNeedsBuild();
+    e.visitChildren(visit);
+  }
+
+  WidgetsBinding.instance.rootElement?.visitChildren(visit);
 }
 
 ThemeData buildTheme() {
@@ -49,7 +84,7 @@ ThemeData buildTheme() {
       dragHandleColor: Colors.white24,
     ),
     scaffoldBackgroundColor: C.bg,
-    colorScheme: const ColorScheme.dark(
+    colorScheme: ColorScheme.dark(
       primary: C.accent,
       secondary: C.accent2,
       surface: C.surface,
@@ -65,7 +100,7 @@ ThemeData buildTheme() {
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: C.accent, width: 2),
+        borderSide: BorderSide(color: C.accent, width: 2),
       ),
       labelStyle: const TextStyle(color: C.muted),
     ),

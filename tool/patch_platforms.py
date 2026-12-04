@@ -252,6 +252,12 @@ class MainActivity : FlutterActivity() {
                 "cacheDir" -> result.success(cacheDir.absolutePath)
                 "getIcon" -> result.success(isAltIcon())
                 "isTv" -> result.success(isTv())
+                "lowEnd" -> {
+                    val am = getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+                    val mi = android.app.ActivityManager.MemoryInfo()
+                    am.getMemoryInfo(mi)
+                    result.success(am.isLowRamDevice || mi.totalMem < 1_800_000_000L)
+                }
                 "exit" -> {
                     result.success(true)
                     finishAndRemoveTask()

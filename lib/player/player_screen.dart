@@ -9,6 +9,9 @@ import 'package:media_kit_video/media_kit_video.dart';
 
 
 import '../core/app_state.dart';
+import '../core/epg_cache.dart';
+import '../core/launcher.dart';
+import '../core/segments.dart';
 import '../core/cast.dart';
 import '../core/native.dart';
 import '../core/models.dart';
@@ -94,6 +97,23 @@ class _PlayerScreenState extends State<PlayerScreen> {
   Duration? _seekTarget;
   Timer? _seekTimer;
 
+  // Passer l'intro / le récap / le générique
+  List<Segment> _segs = [];
+  bool _segsLoading = false;
+  Segment? _activeSeg;
+  final Set<String> _autoSkipped = {};
+  // Apprentissage : sauts faits à la main au début d'un épisode
+  DateTime _ignoreJumpUntil = DateTime(2000);
+  Duration? _jumpFrom, _jumpTo;
+  DateTime _jumpLast = DateTime(2000);
+  // Épisode suivant : compte à rebours pendant le générique
+  int? _countdown;
+  Timer? _countTimer;
+  bool _creditsShown = false;
+  // Zapping : la chaîne visée s'affiche dans un bandeau, elle se lance quand on s'arrête
+  int? _zapIndex;
+  Timer? _zapTimer;
+
   final rootFocus = FocusNode(debugLabel: 'player-root');
   final playFocus = FocusNode(debugLabel: 'player-play');
   final seekFocus = FocusNode(debugLabel: 'player-seek');
@@ -119,8 +139,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
       if (_pendingSeek != null && d > Duration.zero) {
         final target = _pendingSeek!;
         _pendingSeek = null;
-        if (target < d - const Duration(seconds: 10)) player.seek(target);
+        if (target < d - const Duration(seconds: 10)) {
+          _ignoreJumpUntil = DateTime.now().add(const Duration(seconds: 4));
+          player.seek(target);
+        }
       }
+      if (d > Duration.zero && !_segsLoading && _segs.isEmpty) _loadSegments(d);
     }));
     _subs.add(player.stream.buffering.listen((b) {
       if (mounted) setState(() {});
@@ -155,7 +179,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       final reallyEnded = dur > Duration.zero && pos >= dur - const Duration(seconds: 15);
       if (!reallyEnded) {
         _recover('Lecture interrompue');
-      } else if (hasNext) {
+      } else if (hasNext && AppState.I.autoNext) {
         _playNext();
       } else {
         _saveProgress(notify: true);
@@ -189,6 +213,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
       'cache-pause-initial': 'no',
       'cache-pause-wait': '1.5',
       'demuxer-max-back-bytes': '${32 * 1024 * 1024}',
+      'sub-scale': (AppState.I.subSize / 100).toStringAsFixed(2),
+      if (AppState.I.subBackground) 'sub-border-style': 'opaque-box',
+      if (AppState.I.subBackground) 'sub-back-color': '#B3000000',
     };
     for (final e in props.entries) {
       try {
@@ -214,6 +241,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _tracksApplied = false;
     _nextDismissed = false;
     _nearEnd = false;
+    _segs = [];
+    _segsLoading = false;
+    _activeSeg = null;
+    _autoSkipped.clear();
+    _jumpFrom = null;
+    _countTimer?.cancel();
+    _countdown = null;
+    _creditsShown = false;
     fatalError = null;
     reconnecting = false;
     epg = [];
@@ -243,7 +278,112 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (mounted && item.streamId == id) setState(() => epg = list);
   }
 
+  bool get _isEpisode => item.meta['type'] == 'episode';
+
+  Future<void> _loadSegments(Duration dur) async {
+    if (!_isEpisode || AppState.I.skipMode == 2) return;
+    final x = Launcher.findSeries(asInt(item.meta['seriesId']));
+    if (x == null) return;
+    _segsLoading = true;
+    final key = item.key;
+    try {
+      final list = await Segments.forEpisode(
+        series: x,
+        season: asInt(item.meta['season']),
+        episode: asInt(item.meta['ep']),
+        duration: dur,
+      );
+      if (mounted && item.key == key) setState(() => _segs = list);
+    } catch (_) {}
+  }
+
+  void _trackSegments(Duration pos) {
+    final dur = player.state.duration;
+    if (_segs.isEmpty || dur <= Duration.zero) return;
+    Segment? active;
+    for (final g in _segs) {
+      // Intro apprise : elle peut commencer un peu plus tôt ou plus tard selon l'épisode
+      final inside = g.learned
+          ? pos >= g.start - const Duration(seconds: 20) && pos < (g.end ?? dur) - const Duration(seconds: 3)
+          : g.contains(pos, dur);
+      if (inside) active = g;
+    }
+    // Générique de fin : on propose l'épisode suivant
+    if (active?.kind == 'credits') {
+      if (!_creditsShown && hasNext && !_nextDismissed) {
+        _creditsShown = true;
+        _startCountdown();
+      }
+      active = null;
+    }
+    if (active != null && AppState.I.skipMode == 1 && !_autoSkipped.contains(active.kind)) {
+      _autoSkipped.add(active.kind);
+      _skip(active, auto: true);
+      return;
+    }
+    if (active?.kind != _activeSeg?.kind || active?.start != _activeSeg?.start) {
+      if (mounted) setState(() => _activeSeg = active);
+    }
+  }
+
+  void _skip(Segment g, {bool auto = false}) {
+    final end = g.end ?? player.state.duration;
+    _ignoreJumpUntil = DateTime.now().add(const Duration(seconds: 4));
+    player.seek(end);
+    _autoSkipped.add(g.kind);
+    setState(() => _activeSeg = null);
+    _flash(g.kind == 'recap' ? 'Récap passé' : 'Intro passée');
+  }
+
+  /// Si tu sautes l'intro toi-même, on retient où elle finit pour les autres épisodes.
+  void _learnJump(Duration pos, Duration delta) {
+    if (!_isEpisode || AppState.I.skipMode == 2 || _segs.any((g) => g.kind == 'intro' && !g.learned)) return;
+    final now = DateTime.now();
+    if (now.isBefore(_ignoreJumpUntil) || now.difference(_openedAt) < const Duration(seconds: 5)) return;
+    if (delta > const Duration(seconds: 3)) {
+      if (_jumpFrom == null || now.difference(_jumpLast) > const Duration(seconds: 2)) _jumpFrom = pos - delta;
+      _jumpTo = pos;
+      _jumpLast = now;
+    } else if (delta < const Duration(seconds: -3)) {
+      _jumpFrom = null;
+    } else if (_jumpFrom != null && _jumpTo != null && pos - _jumpTo! > const Duration(seconds: 20)) {
+      final from = _jumpFrom!, to = _jumpTo!;
+      _jumpFrom = null;
+      final len = to - from;
+      if (from < const Duration(minutes: 10) && len >= const Duration(seconds: 20) && len <= const Duration(minutes: 4)) {
+        Segments.learn(asInt(item.meta['seriesId']), from, to);
+      }
+    }
+  }
+
+  void _startCountdown() {
+    _countTimer?.cancel();
+    if (!AppState.I.autoNext) {
+      setState(() => _countdown = null);
+      return;
+    }
+    setState(() => _countdown = AppState.I.autoNextDelay);
+    _countTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) {
+        t.cancel();
+        return;
+      }
+      if (!player.state.playing) return; // en pause : on attend
+      final c = (_countdown ?? 0) - 1;
+      if (c <= 0) {
+        t.cancel();
+        _playNext();
+      } else {
+        setState(() => _countdown = c);
+      }
+    });
+  }
+
   void _onPosition(Duration pos) {
+    if (!isLive && pos != _lastPos) {
+      _learnJump(pos, pos - _lastPos);
+      _trackSegments(pos);
+    }
     if (pos != _lastPos) {
       _lastPos = pos;
       _lastProgressAt = DateTime.now();
@@ -344,6 +484,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   // ---------- Navigation dans la playlist ----------
   void _playNext() {
     if (!hasNext) return;
+    _countTimer?.cancel();
     _saveProgress();
     setState(() => index++);
     _openCurrent();
@@ -356,6 +497,30 @@ class _PlayerScreenState extends State<PlayerScreen> {
     setState(() => index = (index + delta) % n);
     _openCurrent();
     _showControls();
+  }
+
+  /// Haut / bas pendant une chaîne : bandeau avec la chaîne visée, lancée quand on s'arrête.
+  void _zapPreview(int delta) {
+    if (!isLive || widget.playlist.length < 2) return;
+    final n = widget.playlist.length;
+    if (AppState.I.zapInvert) delta = -delta;
+    setState(() => _zapIndex = ((_zapIndex ?? index) + delta) % n);
+    _zapTimer?.cancel();
+    _zapTimer = Timer(const Duration(milliseconds: 750), _zapCommit);
+  }
+
+  void _zapCommit() {
+    _zapTimer?.cancel();
+    final target = _zapIndex;
+    if (target == null || !mounted) return;
+    if (target != index) {
+      setState(() => index = target);
+      _openCurrent();
+    }
+    // Le bandeau reste un instant sur la nouvelle chaîne
+    _zapTimer = Timer(const Duration(milliseconds: 2200), () {
+      if (mounted) setState(() => _zapIndex = null);
+    });
   }
 
   void _openChannels() {
@@ -512,8 +677,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
         k == LogicalKeyboardKey.gameButtonA;
 
     if (!controlsVisible) {
+      if (isOk && _zapIndex != null && _zapTimer?.isActive == true && _zapIndex != index) {
+        _zapCommit();
+        return KeyEventResult.handled;
+      }
+      if (isOk && _activeSeg != null) {
+        _skip(_activeSeg!);
+        return KeyEventResult.handled;
+      }
       if (isOk) {
-        if (_nearEnd && !_nextDismissed) {
+        if ((_nearEnd || _countdown != null || _creditsShown) && !_nextDismissed && hasNext) {
           _playNext();
         } else if (isLive) {
           _showControls();
@@ -526,7 +699,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         if (isLive) {
           _openChannels();
         } else {
-          _seekBy(const Duration(seconds: -10));
+          _seekBy(Duration(seconds: -AppState.I.seekStep));
           _showControls(focus: seekFocus);
         }
         return KeyEventResult.handled;
@@ -535,22 +708,26 @@ class _PlayerScreenState extends State<PlayerScreen> {
         if (isLive) {
           _showControls();
         } else {
-          _seekBy(const Duration(seconds: 10));
+          _seekBy(Duration(seconds: AppState.I.seekStep));
           _showControls(focus: seekFocus);
         }
         return KeyEventResult.handled;
       }
       if (k == LogicalKeyboardKey.arrowUp) {
-        if (isLive) {
-          _zap(-1);
+        if (isLive && AppState.I.zapping) {
+          _zapPreview(-1);
+        } else if (isLive) {
+          _showControls();
         } else {
           _showControls();
         }
         return KeyEventResult.handled;
       }
       if (k == LogicalKeyboardKey.arrowDown) {
-        if (isLive) {
-          _zap(1);
+        if (isLive && AppState.I.zapping) {
+          _zapPreview(1);
+        } else if (isLive) {
+          _showControls();
         } else {
           _showControls();
         }
@@ -701,6 +878,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _toastTimer?.cancel();
     _tapTimer?.cancel();
     _seekTimer?.cancel();
+    _countTimer?.cancel();
+    _zapTimer?.cancel();
     player.dispose();
     rootFocus.dispose();
     playFocus.dispose();
@@ -783,7 +962,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   ),
                 ),
               ),
-              if (_nearEnd && !_nextDismissed && hasNext && !showChannels) _buildNextCard(),
+              if ((_nearEnd || _creditsShown) && !_nextDismissed && hasNext && !showChannels) _buildNextCard(),
+              if (_activeSeg != null && !showChannels && !casting) _buildSkipButton(_activeSeg!),
+              if (_zapIndex != null && !showChannels) _buildZapBanner(widget.playlist[_zapIndex!]),
               if (showChannels) _buildChannelPanel(),
               if (_toast != null)
                 IgnorePointer(
@@ -904,7 +1085,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.cast_connected_rounded, size: 56, color: C.accent),
+                Icon(Icons.cast_connected_rounded, size: 56, color: C.accent),
                 const SizedBox(height: 12),
                 Text('Lecture sur ${c.deviceName}',
                     textAlign: TextAlign.center, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
@@ -981,10 +1162,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
       return;
     }
     if (_tapDownX < w * 0.38) {
-      _seekBy(const Duration(seconds: -10));
+      _seekBy(Duration(seconds: -AppState.I.seekStep));
       _setTapSide(-1);
     } else if (_tapDownX > w * 0.62) {
-      _seekBy(const Duration(seconds: 10));
+      _seekBy(Duration(seconds: AppState.I.seekStep));
       _setTapSide(1);
     } else {
       player.playOrPause();
@@ -1102,7 +1283,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   size: 40,
                   tooltip: '-10 s',
                   onTap: () {
-                    _seekBy(const Duration(seconds: -10));
+                    _seekBy(Duration(seconds: -AppState.I.seekStep));
                     _scheduleHide();
                   },
                 ),
@@ -1126,7 +1307,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   size: 40,
                   tooltip: '+10 s',
                   onTap: () {
-                    _seekBy(const Duration(seconds: 10));
+                    _seekBy(Duration(seconds: AppState.I.seekStep));
                     _scheduleHide();
                   },
                 ),
@@ -1220,15 +1401,41 @@ class _PlayerScreenState extends State<PlayerScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              StreamBuilder<Duration>(
-                stream: player.stream.position,
-                initialData: player.state.position,
-                builder: (_, snap) {
-                  final left = player.state.duration - (snap.data ?? Duration.zero);
-                  return Text('Épisode suivant dans ${math.max(0, left.inSeconds)} s',
-                      style: const TextStyle(color: C.muted, fontSize: 12));
-                },
-              ),
+              if (_countdown != null)
+                Text('Épisode suivant dans $_countdown s', style: const TextStyle(color: C.muted, fontSize: 12))
+              else if (_creditsShown)
+                const Text('Épisode suivant', style: TextStyle(color: C.muted, fontSize: 12))
+              else
+                StreamBuilder<Duration>(
+                  stream: player.stream.position,
+                  initialData: player.state.position,
+                  builder: (_, snap) {
+                    final left = player.state.duration - (snap.data ?? Duration.zero);
+                    return Text(
+                        AppState.I.autoNext ? 'Épisode suivant dans ${math.max(0, left.inSeconds)} s' : 'Épisode suivant',
+                        style: const TextStyle(color: C.muted, fontSize: 12));
+                  },
+                ),
+              if (_countdown != null) ...[
+                const SizedBox(height: 6),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(2),
+                  child: TweenAnimationBuilder<double>(
+                    key: ValueKey(_countdown),
+                    tween: Tween(
+                      begin: 1 - _countdown! / AppState.I.autoNextDelay,
+                      end: 1 - (_countdown! - 1) / AppState.I.autoNextDelay,
+                    ),
+                    duration: const Duration(seconds: 1),
+                    builder: (_, v, __) => LinearProgressIndicator(
+                      value: v.clamp(0.0, 1.0),
+                      minHeight: 3,
+                      backgroundColor: Colors.white12,
+                      color: C.accent,
+                    ),
+                  ),
+                ),
+              ],
               const SizedBox(height: 4),
               Text(next.subtitle.isNotEmpty ? next.subtitle : next.title,
                   maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
@@ -1237,10 +1444,135 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 children: [
                   PillButton(label: 'Lire', icon: Icons.play_arrow_rounded, primary: true, onTap: _playNext),
                   const SizedBox(width: 8),
-                  PillButton(label: 'Masquer', onTap: () => setState(() => _nextDismissed = true)),
+                  PillButton(
+                      label: 'Masquer',
+                      onTap: () {
+                        _countTimer?.cancel();
+                        setState(() {
+                          _nextDismissed = true;
+                          _countdown = null;
+                        });
+                      }),
                 ],
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Bouton « Passer l'intro » (OK à la télécommande quand les commandes sont cachées).
+  Widget _buildSkipButton(Segment g) {
+    return Positioned(
+      right: 32,
+      bottom: controlsVisible ? 150 : 48,
+      child: Focusable(
+        onTap: () => _skip(g),
+        radius: 10,
+        focusScale: 1.05,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 13),
+          decoration: const BoxDecoration(color: Colors.white),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.fast_forward_rounded, color: Colors.black, size: 22),
+              const SizedBox(width: 8),
+              Text(g.label, style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w800, fontSize: 15)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Bandeau de zapping : numéro, logo, nom et programme en cours de la chaîne visée.
+  Widget _buildZapBanner(PlayItem it) {
+    final id = it.streamId;
+    final ch = id == null ? null : AppState.I.channelById[id];
+    final pending = _zapIndex != index;
+    return Positioned(
+      left: 32,
+      right: 32,
+      bottom: 32,
+      child: IgnorePointer(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: const Color(0xF0101016),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: pending ? C.accent : Colors.white12, width: 1.5),
+              ),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 56,
+                    child: Text(
+                      ch != null && ch.num > 0 ? '${ch.num}' : '',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, fontFeatures: [FontFeature.tabularFigures()]),
+                    ),
+                  ),
+                  Container(
+                    width: 92,
+                    height: 52,
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.06), borderRadius: BorderRadius.circular(8)),
+                    child: NetImage(it.image, label: it.title, fit: BoxFit.contain, cacheWidth: 200),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(it.title,
+                            maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                        const SizedBox(height: 3),
+                        if (id != null)
+                          ValueListenableBuilder<List<EpgEntry>?>(
+                            valueListenable: EpgCache.I.listen(id),
+                            builder: (_, list, __) {
+                              final now = list?.where((e) => e.isNow).firstOrNull;
+                              if (now == null) {
+                                return Text(list == null ? '…' : 'Pas de programme',
+                                    style: const TextStyle(color: C.muted, fontSize: 13));
+                              }
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('${fmtHour(now.start)} – ${fmtHour(now.end)}  ${now.title}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                                  const SizedBox(height: 5),
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(2),
+                                    child: LinearProgressIndicator(
+                                      value: now.progress,
+                                      minHeight: 3,
+                                      backgroundColor: Colors.white12,
+                                      color: C.accent,
+                                    ),
+                                  ),
+                                ],
+                              );
+                            },
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (pending) ...[
+                    const SizedBox(width: 12),
+                    const Text('OK', style: TextStyle(color: C.muted, fontSize: 12, fontWeight: FontWeight.w700)),
+                  ],
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -1291,7 +1623,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                             child: NetImage(ch.image, fit: BoxFit.contain, label: ch.title, cacheWidth: 120),
                           ),
                           title: Text(ch.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                          trailing: sel ? const Icon(Icons.graphic_eq_rounded, color: C.accent) : null,
+                          trailing: sel ? Icon(Icons.graphic_eq_rounded, color: C.accent) : null,
                           onTap: () => _jumpTo(i),
                         );
                       },

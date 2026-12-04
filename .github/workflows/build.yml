@@ -99,7 +99,8 @@ jobs:
           flutter build apk --release \
             --build-name=1.0.${{ github.run_number }} \
             --build-number=${{ github.run_number }} \
-            --dart-define=BUILD_NUMBER=${{ github.run_number }}
+            --dart-define=BUILD_NUMBER=${{ github.run_number }} \
+            --dart-define=TMDB_KEY=${{ secrets.TMDB_KEY }}
 
       - name: Renommer + fichier de version
         env:
@@ -176,7 +177,8 @@ jobs:
           flutter build ios --release --no-codesign \
             --build-name=1.0.${{ github.run_number }} \
             --build-number=${{ github.run_number }} \
-            --dart-define=BUILD_NUMBER=${{ github.run_number }}
+            --dart-define=BUILD_NUMBER=${{ github.run_number }} \
+            --dart-define=TMDB_KEY=${{ secrets.TMDB_KEY }}
 
       - name: Créer l'IPA
         run: |

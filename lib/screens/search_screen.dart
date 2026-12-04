@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../core/app_state.dart';
+import '../core/badges.dart';
 import '../core/launcher.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
@@ -162,6 +163,7 @@ class _SearchScreenState extends State<SearchScreen> {
                               width: pw,
                               title: mv[i].name,
                               image: mv[i].poster,
+                              tag: movieTag(mv[i]),
                               onTap: () {
                                 AppState.I.addSearch(_ctrl.text);
                                 Menus.openMovie(context, mv[i]);
@@ -178,6 +180,7 @@ class _SearchScreenState extends State<SearchScreen> {
                               width: pw,
                               title: sr[i].name,
                               image: sr[i].poster,
+                              tag: seriesTag(sr[i]),
                               onTap: () {
                                 AppState.I.addSearch(_ctrl.text);
                                 Menus.openSeries(context, sr[i]);
