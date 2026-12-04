@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../core/app_state.dart';
@@ -27,6 +28,35 @@ String norm(String s) {
   return b.toString();
 }
 
+List<List<String>> _normAll(List<List<String>> lists) => [for (final l in lists) [for (final n in l) norm(n)]];
+
+/// Noms « normalisés » (sans accents, minuscules) calculés une fois par catalogue, en arrière-plan.
+class _SearchIndex {
+  static int version = -1;
+  static List<String> ch = [], mv = [], sr = [];
+  static Future<void>? _building;
+
+  static Future<void> ensure() {
+    final s = AppState.I;
+    if (version == s.catalogVersion) return Future.value();
+    return _building ??= () async {
+      final v = s.catalogVersion;
+      final lists = [
+        [for (final c in s.channels) c.name],
+        [for (final m in s.movies) m.name],
+        [for (final x in s.series) x.name],
+      ];
+      final total = lists[0].length + lists[1].length + lists[2].length;
+      final out = total < 3000 ? _normAll(lists) : await compute(_normAll, lists);
+      ch = out[0];
+      mv = out[1];
+      sr = out[2];
+      version = v;
+      _building = null;
+    }();
+  }
+}
+
 class SearchScreen extends StatefulWidget {
   const SearchScreen({super.key});
 
@@ -41,6 +71,12 @@ class _SearchScreenState extends State<SearchScreen> {
   List<Movie> mv = [];
   List<Series> sr = [];
   String query = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _SearchIndex.ensure(); // prépare l'index pendant que tu tapes
+  }
 
   @override
   void dispose() {
@@ -67,7 +103,7 @@ class _SearchScreenState extends State<SearchScreen> {
     FocusManager.instance.primaryFocus?.unfocus();
   }
 
-  void _run(String v) {
+  Future<void> _run(String v) async {
     final q = norm(v.trim());
     final s = AppState.I;
     if (q.length < 2) {
@@ -79,17 +115,23 @@ class _SearchScreenState extends State<SearchScreen> {
       });
       return;
     }
+    await _SearchIndex.ensure();
+    if (!mounted || norm(_ctrl.text.trim()) != q && _ctrl.text.isNotEmpty) return; // une frappe plus récente arrive
     final words = q.split(RegExp(r'\s+'));
-    bool match(String name) {
-      final n = norm(name);
-      return words.every(n.contains);
+    List<T> find<T>(List<T> items, List<String> names, int max) {
+      final out = <T>[];
+      final n = names.length == items.length ? names : [for (final _ in items) ''];
+      for (var i = 0; i < items.length && out.length < max; i++) {
+        if (words.every(n[i].contains)) out.add(items[i]);
+      }
+      return out;
     }
 
     setState(() {
       query = q;
-      ch = s.channels.where((c) => match(c.name)).take(40).toList();
-      mv = s.movies.where((m) => match(m.name)).take(60).toList();
-      sr = s.series.where((x) => match(x.name)).take(60).toList();
+      ch = find(s.channels, _SearchIndex.ch, 40);
+      mv = find(s.movies, _SearchIndex.mv, 60);
+      sr = find(s.series, _SearchIndex.sr, 60);
     });
   }
 
