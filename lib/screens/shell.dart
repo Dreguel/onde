@@ -483,17 +483,24 @@ class _SideNavState extends State<_SideNav> {
                       ),
                     ),
                     const SizedBox(height: 18),
-                    Focusable(
+                    // Profil : même surlignage que les onglets (sinon on ne voyait pas qu'on était dessus)
+                    _NavButton(
                       key: const ValueKey('nav-profile'),
                       focusNode: _profileNode,
                       onTap: s.askProfile,
-                      radius: 12,
-                      focusScale: 1.0,
-                      showBorder: false,
                       child: _row(
                         leading: ProfileAvatar(profile: s.profile, size: 30),
-                        label: Text(s.profile.name,
-                            maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
+                        label: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(s.profile.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                            const Text('Changer de profil', style: TextStyle(color: C.muted, fontSize: 11.5)),
+                          ],
+                        ),
                       ),
                     ),
                     const SizedBox(height: 18),
