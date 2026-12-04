@@ -146,9 +146,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
       }
       if (d > Duration.zero && !_segsLoading && _segs.isEmpty) _loadSegments(d);
     }));
-    _subs.add(player.stream.buffering.listen((b) {
-      if (mounted) setState(() {});
-    }));
     _subs.add(player.stream.playing.listen((p) {
       if (!mounted) return;
       if (p) {
@@ -308,6 +305,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
           : g.contains(pos, dur);
       if (inside) active = g;
     }
+    // Retour en arrière avant le générique : plus de compte à rebours
+    if (_creditsShown && active?.kind != 'credits') {
+      _countTimer?.cancel();
+      if (mounted) {
+        setState(() {
+          _creditsShown = false;
+          _countdown = null;
+        });
+      }
+    }
     // Générique de fin : on propose l'épisode suivant
     if (active?.kind == 'credits') {
       if (!_creditsShown && hasNext && !_nextDismissed) {
@@ -327,6 +334,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   void _skip(Segment g, {bool auto = false}) {
+    if (!mounted) return;
     final end = g.end ?? player.state.duration;
     _ignoreJumpUntil = DateTime.now().add(const Duration(seconds: 4));
     player.seek(end);
@@ -455,18 +463,25 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _tracksApplied = true;
     final s = AppState.I;
     AudioTrack? pick;
+    bool sameLang(String? a, String b) {
+      if (b.isEmpty || a == null || a.isEmpty) return false;
+      if (a.toLowerCase() == b.toLowerCase()) return true;
+      final na = langName(a), nb = langName(b);
+      return na.isNotEmpty && na == nb;
+    }
+
     if (s.audioTitle.isNotEmpty) {
       for (final a in audios) {
-        if ((a.title ?? '') == s.audioTitle && (a.language ?? '') == s.audioLang) pick = a;
+        if ((a.title ?? '') == s.audioTitle && sameLang(a.language, s.audioLang)) pick = a;
       }
       pick ??= audios.where((a) => (a.title ?? '') == s.audioTitle).firstOrNull;
     }
     if (pick == null && s.audioLang.isNotEmpty) {
-      pick = audios.where((a) => (a.language ?? '') == s.audioLang).firstOrNull;
+      pick = audios.where((a) => sameLang(a.language, s.audioLang)).firstOrNull;
     }
     if (pick != null && pick.id != player.state.track.audio.id) player.setAudioTrack(pick);
     if (s.subtitleLang.isNotEmpty) {
-      final sub = realSubs(t).where((x) => (x.language ?? '') == s.subtitleLang).firstOrNull;
+      final sub = realSubs(t).where((x) => sameLang(x.language, s.subtitleLang)).firstOrNull;
       if (sub != null) player.setSubtitleTrack(sub);
     }
   }
@@ -1180,6 +1195,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
     });
   }
 
+  IconData _stepIcon({required bool back}) => switch (AppState.I.seekStep) {
+        5 => back ? Icons.replay_5_rounded : Icons.forward_5_rounded,
+        10 => back ? Icons.replay_10_rounded : Icons.forward_10_rounded,
+        30 => back ? Icons.replay_30_rounded : Icons.forward_30_rounded,
+        _ => back ? Icons.fast_rewind_rounded : Icons.fast_forward_rounded,
+      };
+
   Widget _buildControls(EpgEntry? nowEpg) {
     final wide = isWide(context);
     final subtitle = isLive
@@ -1279,7 +1301,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 _CtrlButton(icon: Icons.keyboard_arrow_up_rounded, size: 40, tooltip: 'Chaîne précédente', onTap: () => _zap(-1)),
               if (!isLive)
                 _CtrlButton(
-                  icon: Icons.replay_10_rounded,
+                  icon: _stepIcon(back: true),
                   size: 40,
                   tooltip: '-10 s',
                   onTap: () {
@@ -1303,7 +1325,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
               SizedBox(width: wide ? 40 : 28),
               if (!isLive)
                 _CtrlButton(
-                  icon: Icons.forward_10_rounded,
+                  icon: _stepIcon(back: false),
                   size: 40,
                   tooltip: '+10 s',
                   onTap: () {

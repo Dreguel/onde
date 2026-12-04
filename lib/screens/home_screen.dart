@@ -29,8 +29,8 @@ class _HomeScreenState extends State<HomeScreen> {
   Timer? _spotTimer;
 
   // TV : ↑/↓ passent d'une ligne à l'autre en revenant sur la dernière vignette visitée (comme Netflix)
-  final Map<int, FocusNode> _railNodes = {};
-  final Map<int, FocusNode> _railLast = {};
+  final Map<String, FocusNode> _railNodes = {};
+  final Map<String, FocusNode> _railLast = {};
   final Map<String, FocusNode> _actionNodes = {};
   FocusNode _actionNode(String k) => _actionNodes.putIfAbsent(k, () => FocusNode(debugLabel: 'action-$k'));
 
@@ -44,32 +44,40 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
-  FocusNode _railNode(int i) =>
-      _railNodes.putIfAbsent(i, () => FocusNode(debugLabel: 'ligne-$i', canRequestFocus: false, skipTraversal: true));
+  /// Identifiants uniques des lignes (deux catégories peuvent avoir le même nom).
+  List<String> _railIds(List<Rail> rails) {
+    final seen = <String, int>{};
+    return [
+      for (final r in rails) '${r.title}#${seen[r.title] = (seen[r.title] ?? 0) + 1}',
+    ];
+  }
+
+  FocusNode _railNode(String title) =>
+      _railNodes.putIfAbsent(title, () => FocusNode(debugLabel: 'ligne-$title', canRequestFocus: false, skipTraversal: true));
 
   /// Vignettes d'une ligne (sans le bouton « Gérer »), si elle est construite.
-  List<FocusNode> _cardsOf(int i, FocusNode? action) => [
-        for (final n in _railNode(i).traversalDescendants)
+  List<FocusNode> _cardsOf(String title, FocusNode? action) => [
+        for (final n in _railNode(title).traversalDescendants)
           if (n != action && n.canRequestFocus && n.context != null) n
       ];
 
-  bool _goRail(int k, int dir, List<Rail> rails) {
+  bool _goRail(int k, int dir, List<Rail> rails, List<String> ids) {
     if (k < 0 || k >= rails.length) return true; // plus de ligne : on reste où on est (au lieu de partir dans le menu)
-    final cards = _cardsOf(k, rails[k].actionNode);
+    final cards = _cardsOf(ids[k], rails[k].actionNode);
     if (cards.isEmpty) return false; // pas encore construite : défilement normal
-    final last = _railLast[k];
+    final last = _railLast[ids[k]];
     (last != null && cards.contains(last) ? last : cards.first).requestFocus();
     return true;
   }
 
-  KeyEventResult _railKey(int i, KeyEvent e, List<Rail> rails) {
+  KeyEventResult _railKey(int i, KeyEvent e, List<Rail> rails, List<String> ids) {
     if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
     final k = e.logicalKey;
     if (k != LogicalKeyboardKey.arrowUp && k != LogicalKeyboardKey.arrowDown) return KeyEventResult.ignored;
     final pf = FocusManager.instance.primaryFocus;
     final action = rails[i].actionNode;
     final onAction = action != null && action.hasPrimaryFocus;
-    if (pf != null && !onAction) _railLast[i] = pf;
+    if (pf != null && !onAction) _railLast[ids[i]] = pf;
     // ↑ depuis une vignette d'une ligne avec « Gérer » : d'abord le bouton
     if (k == LogicalKeyboardKey.arrowUp && action != null && !onAction && action.context != null) {
       action.requestFocus();
@@ -77,11 +85,12 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     final up = k == LogicalKeyboardKey.arrowUp;
     // ↓ depuis « Gérer » : les vignettes de la même ligne
-    final ok = _goRail(up ? i - 1 : (onAction ? i : i + 1), up ? -1 : 1, rails);
+    final ok = _goRail(up ? i - 1 : (onAction ? i : i + 1), up ? -1 : 1, rails, ids);
     return ok ? KeyEventResult.handled : KeyEventResult.ignored;
   }
   int _version = -1;
   Map<int, Series> _seriesById = {};
+  Map<int, Movie> _movieById = {};
 
   // Top 10 de la semaine (TMDB), limité aux titres présents sur le serveur
   List<Movie> topMovies = [];
@@ -119,7 +128,8 @@ class _HomeScreenState extends State<HomeScreen> {
     final s = AppState.I;
     if (_version == s.catalogVersion) return;
     _version = s.catalogVersion;
-    _seriesById = {for (final x in s.series) x.id: x};
+    _seriesById = s.seriesById;
+    _movieById = s.movieById;
     s.initSeenBaseline();
     recentMovies = ([...s.movies]..sort((a, b) => b.added.compareTo(a.added))).take(30).toList();
     recentSeries = ([...s.series]..sort((a, b) => b.lastModified.compareTo(a.lastModified))).take(30).toList();
@@ -168,9 +178,24 @@ class _HomeScreenState extends State<HomeScreen> {
       builder: (context, _) {
         _compute();
         final cont = s.continueWatching;
-        final favMovies = s.movies.where((m) => s.isFav('movie:${m.id}')).toList();
-        final favSeries = s.series.where((x) => s.isFav('series:${x.id}')).toList();
-        final favChannels = s.channels.where((c) => s.isFav('live:${c.id}')).toList();
+        // Ma liste / favoris : on part de la (petite) liste des favoris, pas de tout le catalogue
+        final favMovies = <Movie>[], favSeries = <Series>[], favChannels = <LiveChannel>[];
+        for (final f in s.favorites.toList().reversed) {
+          final i = f.indexOf(':');
+          final id = int.tryParse(f.substring(i + 1));
+          if (id == null) continue;
+          switch (f.substring(0, i)) {
+            case 'movie':
+              final m = _movieById[id];
+              if (m != null) favMovies.add(m);
+            case 'series':
+              final x = _seriesById[id];
+              if (x != null) favSeries.add(x);
+            case 'live':
+              final c = s.channelById[id];
+              if (c != null) favChannels.add(c);
+          }
+        }
         final recentCh = s.recentChannels.map((id) => s.channelById[id]).whereType<LiveChannel>().toList();
         // Images paysage des films en cours (bannières nettes), chargées en fond
         final missingArt = [
@@ -382,14 +407,17 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: RepaintBoundary(
                       child: Builder(builder: (context) {
                         final tvRails = [for (final w in rails) if (w is Rail && w.count > 0) w];
+                        final ids = _railIds(tvRails);
                         return ListView(
                           padding: const EdgeInsets.only(bottom: 40),
-                          cacheExtent: 900,
+                          cacheExtent: s.lite ? 500 : 900,
                           children: [
                             for (var i = 0; i < tvRails.length; i++)
                               Focus(
-                                focusNode: _railNode(i),
-                                onKeyEvent: (_, e) => _railKey(i, e, tvRails),
+                                // Clé = titre : quand une ligne apparaît (Top 10…), les autres gardent leur position
+                                key: ValueKey(ids[i]),
+                                focusNode: _railNode(ids[i]),
+                                onKeyEvent: (_, e) => _railKey(i, e, tvRails, ids),
                                 child: tvRails[i],
                               ),
                           ],
@@ -408,7 +436,7 @@ class _HomeScreenState extends State<HomeScreen> {
           children: [
             if (heroes.isNotEmpty) _HeroCarousel(items: heroes),
             if (heroes.isEmpty) SizedBox(height: MediaQuery.paddingOf(context).top + 64),
-            ...rails,
+            for (final (i, id) in _railIds(rails.cast<Rail>()).indexed) KeyedSubtree(key: ValueKey(id), child: rails[i]),
           ],
         );
       },

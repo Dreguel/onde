@@ -23,12 +23,18 @@ class _CatalogScreenState extends State<CatalogScreen> {
 
   bool get isMovies => widget.kind == CatalogKind.movies;
 
+  int _catsVersion = -1;
+  List<MapEntry<String, String>> _cats = [];
+
+  /// Mémorisé : ne reparcourt pas tout le catalogue à chaque reconstruction.
   List<MapEntry<String, String>> _categories() {
     final s = AppState.I;
+    if (_catsVersion == s.catalogVersion) return _cats;
+    _catsVersion = s.catalogVersion;
     final cats = isMovies ? s.vodCats : s.seriesCats;
     final items = isMovies ? s.movies.map((m) => m.categoryId) : s.series.map((x) => x.categoryId);
     final used = items.toSet();
-    return [
+    return _cats = [
       const MapEntry('__recent', 'Récents'),
       const MapEntry('__fav', 'Ma liste'),
       for (final c in cats)

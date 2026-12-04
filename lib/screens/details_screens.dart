@@ -116,8 +116,11 @@ class _Header extends StatelessWidget {
           top: 0,
           width: size.width * 0.7,
           height: math.min(480, size.height * 0.85),
-          // L'image se fond à gauche et en bas dans le fond d'ambiance (pas de bord visible)
-          child: RepaintBoundary(child: ShaderMask(
+          // L'image se fond à gauche et en bas dans le fond d'ambiance (pas de bord visible).
+          // Mode léger : simples dégradés par-dessus (pas de calque hors écran à chaque image).
+          child: AppState.I.lite
+              ? _FadedImageLite(image: image, title: title)
+              : RepaintBoundary(child: ShaderMask(
             shaderCallback: (r) => const LinearGradient(
               colors: [Color(0x00FFFFFF), Colors.white],
               stops: [0.0, 0.5],
@@ -993,6 +996,36 @@ class _SeasonTab extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Image d'en-tête fondue dans le fond, version légère (dégradés posés dessus).
+class _FadedImageLite extends StatelessWidget {
+  final String image;
+  final String title;
+  const _FadedImageLite({required this.image, required this.title});
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        NetImage(image, label: title, cacheWidth: 1280),
+        const DecoratedBox(
+          decoration: BoxDecoration(gradient: LinearGradient(colors: [C.bg, Color(0x0008080E)], stops: [0, 0.5])),
+        ),
+        const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0x0008080E), Color(0x0008080E), C.bg],
+              stops: [0, 0.5, 1],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

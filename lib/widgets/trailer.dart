@@ -75,7 +75,7 @@ function onYouTubeIframeAPIReady(){
     playerVars:{autoplay:1,mute:1,controls:0,disablekb:1,fs:0,iv_load_policy:3,modestbranding:1,playsinline:1,rel:0,cc_load_policy:0,origin:'https://dreguel.github.io'},
     events:{
       onReady:function(e){e.target.mute();e.target.playVideo();},
-      onStateChange:function(e){if(e.data==1)Bridge.postMessage('playing');if(e.data==0)Bridge.postMessage('ended');},
+      onStateChange:function(e){if(e.data==1){try{document.activeElement&&document.activeElement.blur();}catch(x){}Bridge.postMessage('playing');}if(e.data==0)Bridge.postMessage('ended');},
       onError:function(e){Bridge.postMessage('error');}
     }});
 }

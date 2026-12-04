@@ -249,6 +249,8 @@ class AppState extends ChangeNotifier {
   List<Movie> movies = [];
   List<Series> series = [];
   Map<int, LiveChannel> channelById = {};
+  Map<int, Movie> movieById = {};
+  Map<int, Series> seriesById = {};
   final _Catalog _raw = _Catalog();
 
   /// Incrémenté à chaque nouveau catalogue (les écrans recalculent leurs listes).
@@ -460,6 +462,8 @@ class AppState extends ChangeNotifier {
     movies = (_raw.movies ?? []).where((m) => !aVod.contains(m.categoryId)).toList();
     series = (_raw.series ?? []).where((s) => !aSer.contains(s.categoryId)).toList();
     channelById = {for (final c in channels) c.id: c};
+    movieById = {for (final m in movies) m.id: m};
+    seriesById = {for (final x in series) x.id: x};
     catalogVersion++;
   }
 

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../core/app_state.dart';
@@ -18,11 +19,14 @@ class LiveScreen extends StatefulWidget {
 
 class _LiveScreenState extends State<LiveScreen> {
   String selected = '__all';
-  LiveChannel? focused;
-  List<EpgEntry> epg = [];
-  bool epgLoading = false;
-  Timer? _epgDebounce;
+  // Chaîne survolée : seul le panneau de droite se met à jour (pas toute la liste)
+  final _focused = ValueNotifier<LiveChannel?>(null);
   final _scroll = ScrollController();
+
+  // Listes mémorisées : recalculées seulement si la catégorie, le filtre ou le catalogue changent
+  String _catsKey = '', _listKey = '';
+  List<MapEntry<String, String>> _cats = [];
+  List<LiveChannel> _list = [];
 
   @override
   void initState() {
@@ -35,15 +39,18 @@ class _LiveScreenState extends State<LiveScreen> {
 
   @override
   void dispose() {
-    _epgDebounce?.cancel();
+    _focused.dispose();
     _scroll.dispose();
     super.dispose();
   }
 
   List<MapEntry<String, String>> _categories() {
     final s = AppState.I;
+    final key = '${s.catalogVersion}';
+    if (key == _catsKey) return _cats;
+    _catsKey = key;
     final used = s.channels.map((c) => c.categoryId).toSet();
-    return [
+    return _cats = [
       const MapEntry('__all', 'Toutes les chaînes'),
       const MapEntry('__fav', 'Favoris'),
       const MapEntry('__recent', 'Récentes'),
@@ -55,10 +62,14 @@ class _LiveScreenState extends State<LiveScreen> {
   String filter = '';
 
   List<LiveChannel> _channels() {
+    final s = AppState.I;
+    final key = '$selected|$filter|${s.catalogVersion}|${s.favorites.length}|${s.recentChannels.take(3).join(',')}';
+    if (key == _listKey) return _list;
+    _listKey = key;
     final all = _channelsFor();
-    if (filter.isEmpty) return all;
+    if (filter.isEmpty) return _list = all;
     final f = filter.toLowerCase();
-    return all.where((c) => c.name.toLowerCase().contains(f)).toList();
+    return _list = all.where((c) => c.name.toLowerCase().contains(f)).toList();
   }
 
   List<LiveChannel> _channelsFor() {
@@ -67,7 +78,11 @@ class _LiveScreenState extends State<LiveScreen> {
       case '__all':
         return s.channels;
       case '__fav':
-        return s.channels.where((c) => s.isFav('live:${c.id}')).toList();
+        return [
+          for (final f in s.favorites)
+            if (f.startsWith('live:') && s.channelById[int.tryParse(f.substring(5)) ?? -1] != null)
+              s.channelById[int.tryParse(f.substring(5))]!,
+        ]..sort((a, b) => s.channels.indexOf(a).compareTo(s.channels.indexOf(b)));
       case '__recent':
         return s.recentChannels.map((id) => s.channelById[id]).whereType<LiveChannel>().toList();
       default:
@@ -76,22 +91,7 @@ class _LiveScreenState extends State<LiveScreen> {
   }
 
   void _onFocusChannel(LiveChannel c) {
-    if (focused?.id == c.id) return;
-    setState(() {
-      focused = c;
-      epg = [];
-      epgLoading = true;
-    });
-    _epgDebounce?.cancel();
-    _epgDebounce = Timer(const Duration(milliseconds: 450), () async {
-      final list = await AppState.I.api!.shortEpg(c.id, limit: 6);
-      if (mounted && focused?.id == c.id) {
-        setState(() {
-          epg = list;
-          epgLoading = false;
-        });
-      }
-    });
+    if (_focused.value?.id != c.id) _focused.value = c;
   }
 
   void _select(String id) {
@@ -174,7 +174,7 @@ class _LiveScreenState extends State<LiveScreen> {
               ),
               Expanded(child: SafeArea(left: false, right: false, child: FocusTraversalGroup(child: channelList))),
               if (MediaQuery.sizeOf(context).width >= 940)
-                SizedBox(width: 260, child: _InfoPanel(channel: focused, epg: epg, loading: epgLoading)),
+                SizedBox(width: 260, child: _InfoPanel(channel: _focused)),
             ],
           );
         }
@@ -240,16 +240,55 @@ class _LiveScreenState extends State<LiveScreen> {
   }
 }
 
-class _InfoPanel extends StatelessWidget {
-  final LiveChannel? channel;
-  final List<EpgEntry> epg;
-  final bool loading;
+class _InfoPanel extends StatefulWidget {
+  final ValueListenable<LiveChannel?> channel;
+  const _InfoPanel({required this.channel});
 
-  const _InfoPanel({required this.channel, required this.epg, required this.loading});
+  @override
+  State<_InfoPanel> createState() => _InfoPanelState();
+}
+
+class _InfoPanelState extends State<_InfoPanel> {
+  List<EpgEntry> epg = [];
+  bool loading = false;
+  Timer? _debounce;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.channel.addListener(_changed);
+  }
+
+  @override
+  void dispose() {
+    widget.channel.removeListener(_changed);
+    _debounce?.cancel();
+    super.dispose();
+  }
+
+  void _changed() {
+    final c = widget.channel.value;
+    setState(() {
+      epg = [];
+      loading = c != null;
+    });
+    _debounce?.cancel();
+    if (c == null) return;
+    // On attend que la télécommande s'arrête sur une chaîne avant de demander le programme
+    _debounce = Timer(const Duration(milliseconds: 450), () async {
+      final list = await AppState.I.api?.shortEpg(c.id, limit: 6) ?? <EpgEntry>[];
+      if (mounted && widget.channel.value?.id == c.id) {
+        setState(() {
+          epg = list;
+          loading = false;
+        });
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
-    final c = channel;
+    final c = widget.channel.value;
     return Container(
       color: const Color(0xFF101016),
       padding: const EdgeInsets.fromLTRB(16, 24, 16, 16),

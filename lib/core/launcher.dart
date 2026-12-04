@@ -85,19 +85,9 @@ class Launcher {
     return PlayerScreen.open(context, all.map((x) => episodeItem(s, x)).toList(), i < 0 ? 0 : i);
   }
 
-  static Movie? findMovie(int id) {
-    for (final m in _s.movies) {
-      if (m.id == id) return m;
-    }
-    return null;
-  }
+  static Movie? findMovie(int id) => _s.movieById[id];
 
-  static Series? findSeries(int id) {
-    for (final s in _s.series) {
-      if (s.id == id) return s;
-    }
-    return null;
-  }
+  static Series? findSeries(int id) => _s.seriesById[id];
 
   /// Reprend une entrée de "Continuer à regarder".
   static Future<void> resume(BuildContext context, String key, Map<String, dynamic> meta) async {
