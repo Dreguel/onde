@@ -62,6 +62,16 @@ def patch_android():
 
     m = re.sub(r"<application[^>]*>", app_attrs, m, count=1, flags=re.S)
 
+    # Bannière aussi sur l'activité principale : certains lanceurs (Fire TV) lisent celle-ci
+    # plutôt que celle de l'alias qui l'ouvre
+    def act_attrs(match):
+        tag = match.group(0)
+        if "android:banner" not in tag:
+            tag = tag.replace("<activity", '<activity\n            android:banner="@drawable/banner"', 1)
+        return tag
+
+    m = re.sub(r'<activity\s[^>]*android:name="\.MainActivity"[^>]*>', act_attrs, m, count=1, flags=re.S)
+
     # Deux « portes d'entrée » (activity-alias) pour pouvoir changer l'icône depuis les Réglages
     if "LauncherDefault" not in m:
         # On retire l'intent-filter MAIN/LAUNCHER de MainActivity…
