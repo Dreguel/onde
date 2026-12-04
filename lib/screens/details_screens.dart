@@ -50,7 +50,7 @@ class _Header extends StatelessWidget {
                 fit: StackFit.expand,
                 children: [
                   if (image.isNotEmpty)
-                    NetImage(image, label: title, cacheWidth: 900)
+                    NetImage(image, label: title, cacheWidth: 900, quiet: true)
                   else
                     // Pas d'image paysage : l'affiche, nette, au centre (plutôt qu'une affiche agrandie et floue)
                     Padding(
@@ -134,7 +134,7 @@ class _Header extends StatelessWidget {
                 stops: [0, 0.5, 1],
               ).createShader(r),
               blendMode: BlendMode.dstIn,
-              child: NetImage(image, label: title, cacheWidth: 1280),
+              child: NetImage(image, label: title, cacheWidth: 1280, quiet: true),
             ),
           )),
         ),

@@ -29,6 +29,18 @@ class _HomeScreenState extends State<HomeScreen> {
   final _spot = ValueNotifier<_Spot?>(null);
   Timer? _spotTimer;
   int? _focusedMovie; // film sous le focus (fiche demandée en fond)
+  int _spotSeq = 0;
+
+  /// La grande image du haut n'est changée qu'une fois prête (téléchargée et décodée) :
+  /// plus d'étape « lettres » avant la photo. Au-delà de 0,6 s, on affiche quand même.
+  Future<void> _showSpot(_Spot sp) async {
+    final seq = ++_spotSeq;
+    if (sp.image.isNotEmpty && sp.kicker != 'EN DIRECT') {
+      await NetImage.precache(context, sp.image, sp.landscape ? 1280 : 400)
+          .timeout(const Duration(milliseconds: 600), onTimeout: () {});
+    }
+    if (mounted && seq == _spotSeq) _spot.value = sp;
+  }
 
   // TV : ↑/↓ passent d'une ligne à l'autre en revenant sur la dernière vignette visitée (comme Netflix)
   final Map<String, FocusNode> _railNodes = {};
@@ -262,7 +274,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 _focusedMovie = null;
                 _spotTimer?.cancel();
                 _spotTimer = Timer(const Duration(milliseconds: 220), () {
-                  if (mounted) _spot.value = make();
+                  if (mounted) _showSpot(make());
                 });
               }
             : null;
@@ -280,12 +292,12 @@ class _HomeScreenState extends State<HomeScreen> {
                     final req = AppState.I.movieInfoCached(m.id);
                     await req.timeout(const Duration(milliseconds: 600), onTimeout: () => null);
                     if (!mounted || _focusedMovie != m.id) return;
-                    _spot.value = _Spot.movie(m);
+                    await _showSpot(_Spot.movie(m));
                     await req;
-                    if (mounted && _focusedMovie == m.id) _spot.value = _Spot.movie(m);
+                    if (mounted && _focusedMovie == m.id) await _showSpot(_Spot.movie(m));
                     return;
                   }
-                  _spot.value = _Spot.movie(m);
+                  await _showSpot(_Spot.movie(m));
                 });
                 _focusedMovie = m.id;
               }
@@ -602,7 +614,7 @@ class _SpotBackground extends StatelessWidget {
                         width: size.width * 0.66,
                         height: size.height * 0.62,
                         child: _KenBurns(
-                          child: NetImage(sp.image, label: sp.title, cacheWidth: 1280, alignment: Alignment.topCenter),
+                          child: NetImage(sp.image, label: sp.title, cacheWidth: 1280, alignment: Alignment.topCenter, quiet: true),
                         ),
                       )
                     else if (sp.image.isNotEmpty && sp.kicker != 'EN DIRECT')
@@ -618,7 +630,7 @@ class _SpotBackground extends StatelessWidget {
                               boxShadow: const [BoxShadow(color: Color(0xAA000000), blurRadius: 30, offset: Offset(0, 14))],
                             ),
                             clipBehavior: Clip.antiAlias,
-                            child: NetImage(sp.image, label: sp.title, cacheWidth: 400),
+                            child: NetImage(sp.image, label: sp.title, cacheWidth: 400, quiet: true),
                           ),
                         ),
                       )
