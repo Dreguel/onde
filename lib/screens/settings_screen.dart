@@ -32,7 +32,7 @@ const _sections = [
   _Sec('lecture', 'Lecture', 'Épisode suivant, intro, langues, sous-titres', Icons.play_circle_rounded),
   _Sec('direct', 'Direct et zapping', 'Changer de chaîne, ordre des chaînes', Icons.live_tv_rounded),
   _Sec('accueil', "Écran d'accueil", 'Lignes affichées, animations, bandes-annonces', Icons.home_rounded),
-  _Sec('apparence', 'Apparence', 'Couleur, icône, badges', Icons.palette_rounded),
+  _Sec('apparence', 'Apparence', 'Couleur, fond, taille, icône', Icons.palette_rounded),
   _Sec('contenu', 'Contenu et catégories', 'Catégories masquées, contenus adultes', Icons.category_rounded),
   _Sec('parental', 'Contrôle parental', 'Code PIN', Icons.shield_rounded),
   _Sec('sauvegarde', 'Sauvegarde', 'Garder ta progression (facultatif)', Icons.backup_rounded),
@@ -723,9 +723,28 @@ class _SectionBody extends StatelessWidget {
         ];
 
       case 'apparence':
+        const sizes = [MapEntry(1, 'Petite'), MapEntry(0, 'Normale'), MapEntry(2, 'Grande')];
+        const outlines = [MapEntry(0, 'Blanc'), MapEntry(1, 'Couleur du thème')];
         return [
           const _Group('Couleur'),
           const _ThemePicker(),
+          const _Group('Fond'),
+          const _BackgroundPicker(),
+          const _Group('Interface'),
+          _Row(
+            icon: Icons.format_size_rounded,
+            title: "Taille de l'interface",
+            subtitle: 'Textes, affiches et menus, tout ensemble',
+            value: _label(sizes, s.uiSize),
+            onTap: () => _pick(context, "Taille de l'interface", sizes, s.uiSize, s.setUiSize),
+          ),
+          _Row(
+            icon: Icons.highlight_alt_rounded,
+            title: 'Contour de sélection',
+            subtitle: 'Couleur du cadre autour de ce qui est sélectionné',
+            value: _label(outlines, s.focusAccent ? 1 : 0),
+            onTap: () => _pick(context, 'Contour de sélection', outlines, s.focusAccent ? 1 : 0, s.setFocusColor),
+          ),
           if (Native.canSwitchIcon) ...[const _Group("Icône de l'appli"), const _IconChooser()],
           const _Group('Affiches'),
           _Row(
@@ -1080,6 +1099,76 @@ class _ThemePicker extends StatelessWidget {
                   ],
                 ),
               ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BackgroundPicker extends StatelessWidget {
+  const _BackgroundPicker();
+
+  @override
+  Widget build(BuildContext context) {
+    final cur = AppState.I.bgStyle;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 4, 10, 4),
+      child: Wrap(
+        spacing: 10,
+        runSpacing: 10,
+        children: [
+          for (var i = 0; i < appBackgrounds.length; i++)
+            Focusable(
+              radius: 16,
+              focusScale: 1.06,
+              onTap: () => AppState.I.setBackground(i),
+              child: Builder(builder: (context) {
+                final b = appBackgrounds[i];
+                Color tint(Color c, double a) => b.tinted ? Color.alphaBlend(C.accent.withValues(alpha: a), c) : c;
+                return Container(
+                  width: 104,
+                  padding: const EdgeInsets.fromLTRB(10, 12, 10, 10),
+                  decoration: BoxDecoration(
+                    color: i == cur ? Colors.white.withValues(alpha: 0.1) : Colors.white.withValues(alpha: 0.03),
+                    border: Border.all(color: i == cur ? C.accent : Colors.white10, width: 2),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Column(
+                    children: [
+                      // Aperçu : le fond avec deux « cartes »
+                      Container(
+                        width: 64,
+                        height: 40,
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          color: tint(b.bg, 0.07),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: Colors.white24),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                                child: Container(
+                                    decoration: BoxDecoration(
+                                        color: tint(b.surface, 0.09), borderRadius: BorderRadius.circular(4)))),
+                            const SizedBox(width: 4),
+                            Expanded(
+                                child: Container(
+                                    decoration: BoxDecoration(
+                                        color: tint(b.surface2, 0.11), borderRadius: BorderRadius.circular(4)))),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(b.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12.5, fontWeight: i == cur ? FontWeight.w800 : FontWeight.w500)),
+                    ],
+                  ),
+                );
+              }),
             ),
         ],
       ),

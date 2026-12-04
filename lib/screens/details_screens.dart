@@ -84,7 +84,7 @@ class _Header extends StatelessWidget {
             ),
                 if (trailer != null) ...[
                   trailer!,
-                  const IgnorePointer(
+                  IgnorePointer(
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
@@ -148,14 +148,14 @@ class _Header extends StatelessWidget {
               fit: StackFit.expand,
               children: [
                 trailer!,
-                const IgnorePointer(
+                IgnorePointer(
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(colors: [C.bg, Color(0x0008080E)], stops: [0, 0.45]),
                     ),
                   ),
                 ),
-                const IgnorePointer(
+                IgnorePointer(
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
@@ -212,7 +212,7 @@ class _Ambient extends StatelessWidget {
           fit: StackFit.expand,
           children: [
             AmbientBackground(image: image, opacity: 0.42),
-            const DecoratedBox(
+            DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
@@ -1009,10 +1009,10 @@ class _FadedImageLite extends StatelessWidget {
       fit: StackFit.expand,
       children: [
         NetImage(image, label: title, cacheWidth: 1280),
-        const DecoratedBox(
+        DecoratedBox(
           decoration: BoxDecoration(gradient: LinearGradient(colors: [C.bg, Color(0x0008080E)], stops: [0, 0.5])),
         ),
-        const DecoratedBox(
+        DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topCenter,

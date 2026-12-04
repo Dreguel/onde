@@ -212,7 +212,9 @@ class _FocusableState extends State<Focusable> {
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(widget.radius + 2),
                   border: Border.all(
-                    color: focusVisible && widget.showBorder ? Colors.white.withValues(alpha: 0.95) : Colors.transparent,
+                    color: focusVisible && widget.showBorder
+                        ? (AppState.I.focusAccent ? C.accent : Colors.white.withValues(alpha: 0.95))
+                        : Colors.transparent,
                     width: 2,
                   ),
                   boxShadow: focusVisible && !AppState.I.lite

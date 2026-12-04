@@ -603,7 +603,7 @@ class _SpotBackground extends StatelessWidget {
                           child: NetImage(sp.image, label: sp.title, fit: BoxFit.contain, cacheWidth: 400),
                         ),
                       ),
-                    const DecoratedBox(
+                    DecoratedBox(
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
                           colors: [C.bg, Color(0xF208080E), Color(0x6608080E), Color(0x0008080E)],
@@ -611,7 +611,7 @@ class _SpotBackground extends StatelessWidget {
                         ),
                       ),
                     ),
-                    const DecoratedBox(
+                    DecoratedBox(
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
                           begin: Alignment.topCenter,
@@ -991,7 +991,7 @@ class _Hero extends StatelessWidget {
           fit: StackFit.expand,
           children: [
             AmbientBackground(image: image, opacity: 0.55),
-            const DecoratedBox(
+            DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
@@ -1110,7 +1110,7 @@ class _Hero extends StatelessWidget {
               child: NetImage(image, label: title, cacheWidth: 1280),
             ),
           ),
-          const DecoratedBox(
+          DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 colors: [C.bg, Color(0xE608080E), Color(0x0008080E)],
@@ -1118,7 +1118,7 @@ class _Hero extends StatelessWidget {
               ),
             ),
           ),
-          const DecoratedBox(
+          DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topCenter,

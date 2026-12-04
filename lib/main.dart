@@ -44,7 +44,7 @@ Future<void> main() async {
       ..maximumSizeBytes = (Native.lowEnd ? 90 : 160) << 20;
     await AppState.I.init();
     FastPageTransitions.isLite = () => AppState.I.lite;
-    SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
+    SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
       statusBarIconBrightness: Brightness.light,
       systemNavigationBarColor: C.bg,
@@ -99,8 +99,10 @@ class _TvScaler extends StatelessWidget {
   Widget build(BuildContext context) {
     final mq = MediaQuery.of(context);
     final size = mq.size;
-    if (size.width < 1400 || size.width < size.height * 1.4) return child;
-    final scale = size.width / 1280;
+    final tv = size.width >= 1400 && size.width >= size.height * 1.4;
+    // + taille de l'interface choisie dans les réglages (petite / normale / grande)
+    final scale = (tv ? size.width / 1280 : 1.0) * AppState.I.uiScale;
+    if ((scale - 1).abs() < 0.001) return child;
     final logical = Size(size.width / scale, size.height / scale);
     return FittedBox(
       fit: BoxFit.fill,

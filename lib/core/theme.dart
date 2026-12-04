@@ -2,19 +2,42 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 class C {
-  static const bg = Color(0xFF08080E);
-  static const surface = Color(0xFF15151C);
-  static const surface2 = Color(0xFF1F1F29);
+  // Fond choisi dans les réglages (« Nuit » par défaut)
+  static Color bg = const Color(0xFF08080E);
+  static Color surface = const Color(0xFF15151C);
+  static Color surface2 = const Color(0xFF1F1F29);
   // Couleurs du thème choisi dans les réglages (violet par défaut)
   static Color accent = const Color(0xFF8B5CF6);
   static Color accent2 = const Color(0xFF2DD4BF);
   static Color pink = const Color(0xFFEC4899);
+
+  static int _bgStyle = 0;
 
   static void applyTheme(int i) {
     final t = appThemes[i.clamp(0, appThemes.length - 1)];
     accent = t.a;
     accent2 = t.b;
     pink = t.c;
+    _applyBackground();
+  }
+
+  static void applyBackground(int i) {
+    _bgStyle = i;
+    _applyBackground();
+  }
+
+  static void _applyBackground() {
+    final b = appBackgrounds[_bgStyle.clamp(0, appBackgrounds.length - 1)];
+    if (b.tinted) {
+      // Fond légèrement teinté de la couleur du thème
+      bg = Color.alphaBlend(accent.withValues(alpha: 0.07), b.bg);
+      surface = Color.alphaBlend(accent.withValues(alpha: 0.09), b.surface);
+      surface2 = Color.alphaBlend(accent.withValues(alpha: 0.11), b.surface2);
+    } else {
+      bg = b.bg;
+      surface = b.surface;
+      surface2 = b.surface2;
+    }
   }
   static const text = Color(0xFFF5F5F7);
   static const muted = Color(0xFF9A9AA8);
@@ -27,6 +50,21 @@ class AppTheme {
   const AppTheme(this.name, this.a, this.b, this.c);
 }
 
+class AppBackground {
+  final String name;
+  final Color bg, surface, surface2;
+  final bool tinted;
+  const AppBackground(this.name, this.bg, this.surface, this.surface2, {this.tinted = false});
+}
+
+const appBackgrounds = [
+  AppBackground('Nuit', Color(0xFF08080E), Color(0xFF15151C), Color(0xFF1F1F29)),
+  AppBackground('Noir total', Color(0xFF000000), Color(0xFF0F0F13), Color(0xFF1A1A20)),
+  AppBackground('Bleu nuit', Color(0xFF060B18), Color(0xFF111A2C), Color(0xFF1A2439)),
+  AppBackground('Ardoise', Color(0xFF0D0F13), Color(0xFF1A1D23), Color(0xFF252931)),
+  AppBackground('Teinté', Color(0xFF08080E), Color(0xFF15151C), Color(0xFF1F1F29), tinted: true),
+];
+
 const appThemes = [
   AppTheme('Violet', Color(0xFF8B5CF6), Color(0xFF2DD4BF), Color(0xFFEC4899)),
   AppTheme('Rouge ciné', Color(0xFFE50914), Color(0xFFF97316), Color(0xFFF43F5E)),
@@ -36,6 +74,14 @@ const appThemes = [
   AppTheme('Rose', Color(0xFFEC4899), Color(0xFFF9A8D4), Color(0xFFA855F7)),
   AppTheme('Or', Color(0xFFEAB308), Color(0xFFFDE68A), Color(0xFFF59E0B)),
   AppTheme('Glacier', Color(0xFF94A3B8), Color(0xFFE2E8F0), Color(0xFF64748B)),
+  AppTheme('Cyan', Color(0xFF06B6D4), Color(0xFF67E8F9), Color(0xFF3B82F6)),
+  AppTheme('Indigo', Color(0xFF6366F1), Color(0xFFA5B4FC), Color(0xFFEC4899)),
+  AppTheme('Corail', Color(0xFFFB7185), Color(0xFFFDBA74), Color(0xFFF43F5E)),
+  AppTheme('Menthe', Color(0xFF34D399), Color(0xFF99F6E4), Color(0xFF22D3EE)),
+  AppTheme('Lavande', Color(0xFFA78BFA), Color(0xFFF0ABFC), Color(0xFF818CF8)),
+  AppTheme('Océan', Color(0xFF0EA5E9), Color(0xFF2DD4BF), Color(0xFF6366F1)),
+  AppTheme('Crépuscule', Color(0xFFF43F5E), Color(0xFFFB923C), Color(0xFFA855F7)),
+  AppTheme('Citron', Color(0xFF84CC16), Color(0xFFFDE047), Color(0xFF22C55E)),
 ];
 
 /// Reconstruit tout l'écran (après un changement de couleur), sans perdre l'état.
@@ -99,7 +145,7 @@ ThemeData buildTheme() {
         textStyle: const TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w600),
       ),
     ),
-    bottomSheetTheme: const BottomSheetThemeData(
+    bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: C.surface,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
       dragHandleColor: Colors.white24,

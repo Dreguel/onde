@@ -66,7 +66,7 @@ class _LoginScreenState extends State<LoginScreen> {
     final accounts = AppState.I.accounts;
     return Scaffold(
       body: Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: RadialGradient(
             center: Alignment(-0.6, -0.8),
             radius: 1.4,
