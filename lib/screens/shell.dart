@@ -137,7 +137,7 @@ class _ShellState extends State<Shell> {
                     child: IgnorePointer(
                       child: ValueListenableBuilder<bool>(
                         valueListenable: _SideNav.isOpen,
-                        builder: (_, o, _) => AnimatedOpacity(
+                        builder: (context, o, child) => AnimatedOpacity(
                           opacity: o ? 1 : 0,
                           duration: const Duration(milliseconds: 260),
                           child: const DecoratedBox(
