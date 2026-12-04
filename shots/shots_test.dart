@@ -285,7 +285,7 @@ void main() {
   });
   testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV apparence rapide', (t) => _shot(t, tv, '20_apparence_rapide', null,
       before: () async {
-        await t.tap(find.text('Apparence').first);
+        await t.tap(find.byIcon(Icons.palette_outlined).first);
         await t.pump(const Duration(milliseconds: 500));
       }));
   testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV direct prune', (t) async {
