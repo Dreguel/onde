@@ -152,7 +152,7 @@ class _Programs extends StatefulWidget {
 }
 
 class _ProgramsState extends State<_Programs> {
-  static final Map<int, List<EpgEntry>> _cache = {};
+  static final Map<int, (DateTime, List<EpgEntry>)> _cache = {};
   List<EpgEntry>? list;
   int day = 0; // 0 = aujourd'hui, 1 = hier…
 
@@ -164,13 +164,15 @@ class _ProgramsState extends State<_Programs> {
 
   Future<void> _load() async {
     final id = widget.channel.id;
-    if (_cache[id] != null) {
-      list = _cache[id];
+    final c = _cache[id];
+    // Gardé 15 minutes (les programmes du jour s'ajoutent au fil de la journée)
+    if (c != null && DateTime.now().difference(c.$1) < const Duration(minutes: 15)) {
+      list = c.$2;
       return;
     }
     final api = AppState.I.api;
     final l = api == null ? <EpgEntry>[] : await api.archiveEpg(id);
-    _cache[id] = l;
+    _cache[id] = (DateTime.now(), l);
     if (mounted) setState(() => list = l);
   }
 

@@ -87,6 +87,7 @@ class _ShellState extends State<Shell> {
   @override
   void dispose() {
     _daily?.cancel();
+    if (AppState.I.rescheduleRefresh == _scheduleDaily) AppState.I.rescheduleRefresh = null;
     _content.dispose();
     super.dispose();
   }

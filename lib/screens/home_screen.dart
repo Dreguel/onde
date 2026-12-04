@@ -523,7 +523,8 @@ class _SpotBackground extends StatelessWidget {
       builder: (context, sp, _) {
         final size = MediaQuery.sizeOf(context);
         return AnimatedSwitcher(
-          duration: const Duration(milliseconds: 350),
+          // Mode léger : changement instantané (pas de fondu plein écran)
+          duration: AppState.I.lite ? Duration.zero : const Duration(milliseconds: 350),
           child: sp == null
               ? const SizedBox.expand()
               : Stack(

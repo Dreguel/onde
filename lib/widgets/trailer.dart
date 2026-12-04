@@ -25,7 +25,8 @@ Future<String?> movieTrailer(Movie m, MovieInfo? info) async {
   final own = youtubeId(info?.trailer ?? '');
   if (own != null) return own;
   if (!Tmdb.available) return null;
-  final id = (info?.tmdb ?? 0) > 0 ? info!.tmdb : await Tmdb.findMovie(m.name, info?.releaseDate ?? '');
+  final date = info?.releaseDate ?? '';
+  final id = (info?.tmdb ?? 0) > 0 ? info!.tmdb : await Tmdb.findMovie(m.name, date.length >= 4 ? date.substring(0, 4) : '');
   return id == null ? null : Tmdb.trailer('movie', id);
 }
 

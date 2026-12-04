@@ -278,7 +278,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
   bool get _isEpisode => item.meta['type'] == 'episode';
 
   Future<void> _loadSegments(Duration dur) async {
-    if (!_isEpisode || AppState.I.skipMode == 2) return;
+    // Chargé même si « passer l'intro » est désactivé : le générique sert à l'épisode suivant
+    if (!_isEpisode) return;
     final x = Launcher.findSeries(asInt(item.meta['seriesId']));
     if (x == null) return;
     _segsLoading = true;
@@ -305,6 +306,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
           : g.contains(pos, dur);
       if (inside) active = g;
     }
+    // « Passer l'intro » désactivé : on ne garde que le générique (épisode suivant)
+    if (AppState.I.skipMode == 2 && active?.kind != 'credits') active = null;
     // Retour en arrière avant le générique : plus de compte à rebours
     if (_creditsShown && active?.kind != 'credits') {
       _countTimer?.cancel();

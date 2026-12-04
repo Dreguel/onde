@@ -88,7 +88,7 @@ class Segments {
       if (raw != null) {
         final j = jsonDecode(raw) as Map<String, dynamic>;
         final at = DateTime.fromMillisecondsSinceEpoch(asInt(j['at']));
-        final found = j['data'] is Map;
+        final found = j['data'] is Map && _parse(Map<String, dynamic>.from(j['data'])).isNotEmpty;
         // Trouvé : gardé 30 jours. Rien trouvé : on redemande après 2 jours (la base grandit)
         if (DateTime.now().difference(at) < Duration(days: found ? 30 : 2)) {
           return _mem[key] = found ? _parse(Map<String, dynamic>.from(j['data'])) : [];
