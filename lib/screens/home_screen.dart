@@ -606,7 +606,7 @@ class _SpotBackground extends StatelessWidget {
                     DecoratedBox(
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
-                          colors: [C.bg, Color(0xF208080E), Color(0x6608080E), Color(0x0008080E)],
+                          colors: [C.bg, C.bg.withAlpha(0xF2), C.bg.withAlpha(0x66), C.bg.withAlpha(0x00)],
                           stops: [0, 0.32, 0.6, 0.85],
                         ),
                       ),
@@ -616,7 +616,7 @@ class _SpotBackground extends StatelessWidget {
                         gradient: LinearGradient(
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
-                          colors: [Color(0x0008080E), Color(0xE608080E), C.bg],
+                          colors: [C.bg.withAlpha(0x00), C.bg.withAlpha(0xE6), C.bg],
                           stops: [0.3, 0.6, 0.8],
                         ),
                       ),
@@ -996,7 +996,7 @@ class _Hero extends StatelessWidget {
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [Color(0x8008080E), Color(0x0008080E), C.bg],
+                  colors: [C.bg.withAlpha(0x80), C.bg.withAlpha(0x00), C.bg],
                   stops: [0, 0.4, 1],
                 ),
               ),
@@ -1113,7 +1113,7 @@ class _Hero extends StatelessWidget {
           DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(
-                colors: [C.bg, Color(0xE608080E), Color(0x0008080E)],
+                colors: [C.bg, C.bg.withAlpha(0xE6), C.bg.withAlpha(0x00)],
                 stops: [0.2, 0.42, 0.75],
               ),
             ),
@@ -1123,7 +1123,7 @@ class _Hero extends StatelessWidget {
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: [Color(0x0008080E), C.bg],
+                colors: [C.bg.withAlpha(0x00), C.bg],
                 stops: [0.7, 1],
               ),
             ),

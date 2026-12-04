@@ -283,4 +283,14 @@ void main() {
     addTearDown(() => AppState.I.setBackground(0));
     await _shot(t, tv, '19_direct_teinte', const LiveScreen());
   });
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV apparence rapide', (t) => _shot(t, tv, '20_apparence_rapide', null,
+      before: () async {
+        await t.tap(find.byIcon(Icons.palette_outlined).first);
+        await t.pump(const Duration(milliseconds: 500));
+      }));
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV direct prune', (t) async {
+    await AppState.I.setBackground(7);
+    addTearDown(() => AppState.I.setBackground(0));
+    await _shot(t, tv, '21_direct_prune', const LiveScreen());
+  });
 }

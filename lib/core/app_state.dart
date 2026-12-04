@@ -154,37 +154,35 @@ class AppState extends ChangeNotifier {
   int get perfMode => optInt('perf', 0);
   bool get lite => perfMode == 1 || (perfMode == 0 && lowEndDevice);
 
-  int get themeIndex => optInt('theme', 0);
-  Future<void> setTheme(int i) async {
-    await _prefs.setInt('opt.theme', i);
-    C.applyTheme(i);
+  // ---------------- Apparence (propre à chaque profil) ----------------
+  // Un profil qui n'a jamais rien choisi reprend les réglages d'avant (communs).
+  int _look(String key, int def) => _prefs.getInt('look.$key#${profile.id}') ?? optInt(key, def);
+
+  Future<void> _setLook(String key, int v) async {
+    await _prefs.setInt('look.$key#${profile.id}', v);
+    _applyLook();
     notifyListeners();
     rebuildEverything();
   }
 
-  // Apparence : fond, taille de l'interface, contour de sélection
-  int get bgStyle => optInt('bg', 0);
-  Future<void> setBackground(int i) async {
-    await _prefs.setInt('opt.bg', i);
-    C.applyBackground(i);
-    notifyListeners();
-    rebuildEverything();
+  void _applyLook() {
+    C.applyBackground(bgStyle);
+    C.applyTheme(themeIndex);
   }
 
-  int get uiSize => optInt('uiSize', 0).clamp(0, 2);
+  int get themeIndex => _look('theme', 0);
+  Future<void> setTheme(int i) => _setLook('theme', i);
+
+  int get bgStyle => _look('bg', 0);
+  Future<void> setBackground(int i) => _setLook('bg', i);
+
+  int get uiSize => _look('uiSize', 0).clamp(0, 2);
   double get uiScale => const [1.0, 0.9, 1.1][uiSize];
-  Future<void> setUiSize(int i) async {
-    await _prefs.setInt('opt.uiSize', i);
-    notifyListeners();
-    rebuildEverything();
-  }
+  Future<void> setUiSize(int i) => _setLook('uiSize', i);
 
-  bool get focusAccent => optInt('focusColor', 0) == 1;
-  Future<void> setFocusColor(int i) async {
-    await _prefs.setInt('opt.focusColor', i);
-    notifyListeners();
-    rebuildEverything();
-  }
+  bool get focusAccent => _look('focusColor', 0) == 1;
+  Future<void> setFocusColor(int i) => _setLook('focusColor', i);
+
   // Sur TV, l'image animée redessine tout l'écran en continu : désactivée par défaut
   bool get animations => opt('animations', !Native.isTv) && !lite;
   bool get perfOverlay => opt('perfOverlay', false);
@@ -302,11 +300,10 @@ class AppState extends ChangeNotifier {
     hwDecode = _prefs.getBool('hwDecode') ?? true;
     hideAdult = _prefs.getBool('hideAdult') ?? true;
     fitMode = _prefs.getInt('fitMode') ?? 0;
-    C.applyBackground(bgStyle);
-    C.applyTheme(themeIndex);
     lowEndDevice = Native.lowEnd;
     searchHistory = _prefs.getStringList('searchHistory') ?? [];
     _loadProfiles();
+    _applyLook();
     final lastId = _prefs.getString('currentAccount');
     if (lastId != null) {
       for (final a in accounts) {
@@ -335,12 +332,16 @@ class AppState extends ChangeNotifier {
   Future<void> _saveProfiles() => _prefs.setString('profiles', jsonEncode(profiles.map((p) => p.toJson()).toList()));
 
   Future<void> selectProfile(Profile p) async {
+    final lookChanged = p.id != profile.id;
     profile = p;
     profileChosen = true;
     await _prefs.setString('currentProfile', p.id);
     if (current != null) _loadScoped();
     _applyFilter();
+    if (lookChanged) _applyLook();
     notifyListeners();
+    // Chaque profil a ses couleurs, son fond, sa taille d'interface
+    if (lookChanged) rebuildEverything();
   }
 
   /// Revient à l'écran « Qui regarde ? ».

@@ -72,7 +72,7 @@ class _ReplayScreenState extends State<ReplayScreen> {
           width: 300,
           child: FocusTraversalGroup(
             child: Container(
-              color: const Color(0xFF101016),
+              color: C.panel,
               child: ListView.builder(
                 padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 10),
                 itemCount: chans.length,
