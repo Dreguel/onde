@@ -61,32 +61,156 @@ class LookCenterPage extends StatelessWidget {
           final s = AppState.I;
           final wide = isWide(context);
           return Scaffold(
-            appBar: AppBar(title: const Text('Personnalisation'), backgroundColor: C.scaffold),
-            body: ListView(
-              padding: EdgeInsets.fromLTRB(wide ? 40 : 16, 4, wide ? 40 : 16, 40),
-              children: [
-                const _DraftBar(),
-                _Header(
-                  title: s.hasLookDraft ? 'Aperçu en cours' : s.lookName,
-                  subtitle: 'Apparence de ${s.profile.name} · seulement pour ce profil',
-                ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 12,
-                  children: [
-                    for (var i = 0; i < _cats.length; i++)
-                      SizedBox(
-                        width: wide ? 300 : double.infinity,
-                        child: _Tile(cat: _cats[i], autofocus: wide && i == 0),
-                      ),
-                  ],
-                ),
-              ],
+            appBar: AppBar(title: const Text('Apparence'), backgroundColor: C.scaffold),
+            body: FocusTraversalGroup(
+              child: ListView(
+                padding: EdgeInsets.fromLTRB(wide ? 40 : 16, 4, wide ? 40 : 16, 40),
+                children: [
+                  const _DraftBar(),
+                  _Header(
+                    title: s.hasLookDraft ? 'Aperçu en cours' : s.lookName,
+                    subtitle: 'Apparence de ${s.profile.name} · chaque choix s\'applique tout de suite',
+                  ),
+                  const _SimpleBody(),
+                  const _Group('Réglages détaillés (pour aller plus loin)'),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 12,
+                    children: [
+                      for (var i = 0; i < _cats.length; i++)
+                        SizedBox(width: wide ? 300 : double.infinity, child: _Tile(cat: _cats[i])),
+                    ],
+                  ),
+                ],
+              ),
             ),
           );
         },
       ),
+    );
+  }
+}
+
+/// Le mode simple : quelques grands choix, appliqués et enregistrés tout de suite.
+class _SimpleBody extends StatelessWidget {
+  const _SimpleBody();
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppState.I;
+    final l = s.shownLook;
+    final themes = [...builtInThemes, ...s.userThemes];
+    // Chaque choix simple enregistre directement (pas d'étape « Appliquer »)
+    void set(Look Function(Look) f) => s.applyLook(f(s.shownLook));
+    const accents = [
+      0xFF8B5CF6, 0xFF38CFFF, 0xFF3B82F6, 0xFF06B6D4, 0xFF10B981, 0xFF84CC16,
+      0xFFEAB308, 0xFFF97316, 0xFFEF4444, 0xFFEC4899, 0xFFD4AF37, 0xFFE5E5E5,
+    ];
+    final shape = l.cardRadius >= 16 ? 0 : (l.cardRadius <= 4 ? 2 : 1);
+    final posters = l.posterScale < 0.95 ? 0 : (l.posterScale > 1.07 ? 2 : 1);
+    final effects = l.focusZoom <= 1 && !l.glow ? 0 : (l.focusZoom >= 3 ? 2 : 1);
+    final menu = switch (l.navStyle) { 2 => 1, 3 => 2, _ => 0 };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const _Group('1. Thème'),
+        SizedBox(
+          height: 214,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            clipBehavior: Clip.none,
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            itemCount: themes.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 12),
+            itemBuilder: (_, i) => _ThemeCard(
+              theme: themes[i],
+              selected: themes[i].look.sameAs(l),
+              autofocus: isWide(context) && i == 0,
+              compact: true,
+              direct: true,
+            ),
+          ),
+        ),
+        const _Group('2. Couleur principale'),
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            for (final v in accents)
+              Focusable(
+                radius: 22,
+                focusScale: 1.15,
+                onTap: () => set((x) => x.withColor('primary', Color(v))),
+                child: _Swatch(color: Color(v), size: 40, selected: l.c('primary').toARGB32() == v),
+              ),
+            Focusable(
+              radius: 22,
+              focusScale: 1.15,
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const _ColorPage('primary'))),
+              child: Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Colors.white38)),
+                child: const Icon(Icons.add_rounded),
+              ),
+            ),
+          ],
+        ),
+        _ChoiceRow(
+          title: '3. Formes',
+          options: const ['Arrondies', 'Normales', 'Carrées'],
+          value: shape,
+          onChanged: (v) => set((x) => x.copyWith(
+              cardRadius: const [18.0, 12.0, 2.0][v], radius: const [1.5, 1.0, 0.3][v])),
+        ),
+        _ChoiceRow(
+          title: '4. Affiches',
+          options: const ['Petites', 'Normales', 'Grandes'],
+          value: posters,
+          onChanged: (v) => set((x) => x.copyWith(posterScale: const [0.88, 1.0, 1.15][v], cardGap: const [12.0, 14.0, 18.0][v])),
+        ),
+        _ChoiceRow(
+          title: '5. Menu de gauche (TV)',
+          options: const ['Classique', 'Icônes seules', 'Toujours ouvert'],
+          value: menu,
+          onChanged: (v) => set((x) => x.copyWith(navStyle: const [0, 2, 3][v])),
+        ),
+        _ChoiceRow(
+          title: '6. Effets',
+          options: const ['Sobres', 'Normaux', 'Intenses'],
+          value: effects,
+          onChanged: (v) => set((x) => x.copyWith(
+                focusZoom: const [1, 2, 3][v],
+                glow: v > 0,
+                shadows: const [0.4, 1.0, 1.5][v],
+                focusGlow: v == 2,
+                glowIntensity: const [0.45, 0.45, 0.65][v],
+              )),
+        ),
+        _ChoiceRow(
+          title: "7. Taille de l'interface",
+          options: const ['Petite', 'Normale', 'Grande'],
+          value: const {1: 0, 0: 1, 2: 2, 3: 0, 4: 2}[l.uiSize]!,
+          onChanged: (v) => set((x) => x.copyWith(uiSize: const [1, 0, 2][v])),
+        ),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            _Chip(
+              label: 'Enregistrer comme mon thème',
+              icon: Icons.bookmark_add_rounded,
+              onTap: () => saveAsTheme(context),
+            ),
+            _Chip(
+              label: 'Revenir à UTOPIA ORIGINAL',
+              icon: Icons.restart_alt_rounded,
+              onTap: () => s.applyLook(const Look(), 'UTOPIA ORIGINAL'),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }
@@ -719,7 +843,10 @@ class _ThemeCard extends StatelessWidget {
   final LookTheme theme;
   final bool selected;
   final bool autofocus;
-  const _ThemeCard({required this.theme, required this.selected, this.autofocus = false});
+  final bool compact; // sans bouton « Options » (mode simple)
+  final bool direct; // appliqué tout de suite (mode simple) au lieu d'un aperçu
+  const _ThemeCard(
+      {required this.theme, required this.selected, this.autofocus = false, this.compact = false, this.direct = false});
 
   Future<void> _menu(BuildContext context) async {
     final s = AppState.I;
@@ -792,7 +919,7 @@ class _ThemeCard extends StatelessWidget {
         autofocus: autofocus,
         radius: 14,
         focusScale: 1.05,
-        onTap: () => AppState.I.previewLook(theme.look),
+        onTap: () => direct ? AppState.I.applyLook(theme.look, theme.name) : AppState.I.previewLook(theme.look),
         onLongPress: () => _menu(context),
         child: Container(
           padding: const EdgeInsets.all(10),
@@ -820,8 +947,9 @@ class _ThemeCard extends StatelessWidget {
               if (theme.description.isNotEmpty)
                 Text(theme.description,
                     maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: C.muted)),
-              const SizedBox(height: 6),
+              if (!compact) const SizedBox(height: 6),
               // Bouton d'options visible (au doigt comme à la télécommande)
+              if (!compact)
               Align(
                 alignment: Alignment.centerRight,
                 child: Focusable(
@@ -841,7 +969,8 @@ class _ThemeCard extends StatelessWidget {
   }
 }
 
-/// Mini-aperçu d'une apparence : fond, menu, cartes, couleurs, texte.
+/// Mini-aperçu d'une apparence : fond, menu (selon son style), cartes (taille, coins,
+/// espacement), titres (majuscules), couleurs.
 class LookPreview extends StatelessWidget {
   final Look look;
   final double width;
@@ -851,12 +980,15 @@ class LookPreview extends StatelessWidget {
   Widget build(BuildContext context) {
     final h = width * 9 / 16;
     final g = look.backgroundGradient;
+    final navW = width * switch (look.navStyle) { 1 => 0.09, 2 => 0.09, 3 => 0.26, _ => 0.12 };
+    final cw = width * 0.15 * look.posterScale;
+    final r = look.cardRadius / 3;
     Widget card(Color a, Color b) => Container(
-          width: width * 0.17,
-          height: h * 0.42,
+          width: cw,
+          height: cw * 1.45,
           decoration: BoxDecoration(
             gradient: LinearGradient(colors: [a, b], begin: Alignment.topLeft, end: Alignment.bottomRight),
-            borderRadius: BorderRadius.circular(look.cardRadius / 4),
+            borderRadius: BorderRadius.circular(r),
             border: Border.all(color: look.c('border')),
           ),
         );
@@ -873,19 +1005,30 @@ class LookPreview extends StatelessWidget {
       child: Row(
         children: [
           Container(
-            width: width * 0.12,
+            width: navW,
             color: look.c('nav'),
+            padding: EdgeInsets.symmetric(horizontal: width * 0.02),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 for (var i = 0; i < 4; i++)
-                  Container(
-                    margin: const EdgeInsets.symmetric(vertical: 2),
-                    width: width * 0.045,
-                    height: width * 0.045,
-                    decoration: BoxDecoration(
-                      color: i == 1 ? look.c('navSelected') : look.c('muted').withValues(alpha: 0.6),
-                      shape: BoxShape.circle,
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: width * 0.04,
+                          height: width * 0.04,
+                          decoration: BoxDecoration(
+                            color: i == 1 ? look.c('navSelected') : look.c('muted').withValues(alpha: 0.6),
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        if (look.navStyle == 3) ...[
+                          SizedBox(width: width * 0.02),
+                          Expanded(child: Container(height: width * 0.015, color: look.c('muted').withValues(alpha: 0.6))),
+                        ],
+                      ],
                     ),
                   ),
               ],
@@ -893,22 +1036,31 @@ class LookPreview extends StatelessWidget {
           ),
           Expanded(
             child: Padding(
-              padding: EdgeInsets.all(width * 0.05),
+              padding: EdgeInsets.all(width * 0.045),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(width: width * 0.4, height: h * 0.07, color: look.c('text')),
-                  SizedBox(height: h * 0.04),
-                  Container(width: width * 0.28, height: h * 0.05, color: look.c('muted')),
+                  if (look.showBanner) ...[
+                    Container(
+                        width: width * (look.titleCaps ? 0.45 : 0.36),
+                        height: h * (look.titleWeight == 2 ? 0.08 : look.titleWeight == 0 ? 0.045 : 0.065),
+                        color: look.c('text')),
+                    SizedBox(height: h * 0.04),
+                    Container(width: width * 0.26, height: h * 0.04, color: look.c('muted')),
+                  ],
                   const Spacer(),
-                  Row(
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.bottomLeft,
+                    child: Row(
                     children: [
                       card(look.c('primary'), look.c('tertiary')),
-                      SizedBox(width: width * 0.03),
+                      SizedBox(width: look.cardGap / 5),
                       card(look.c('secondary'), look.c('primary')),
-                      SizedBox(width: width * 0.03),
+                      SizedBox(width: look.cardGap / 5),
                       card(look.c('card'), look.c('card2')),
                     ],
+                  ),
                   ),
                 ],
               ),

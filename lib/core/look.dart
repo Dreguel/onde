@@ -492,7 +492,7 @@ final builtInThemes = <LookTheme>[
         bgType: 1, bgDirection: 1, bgIntensity: 0.6, posterScale: 1.1, cardGap: 18, focusZoom: 1, focusGlow: true,
         navIndicator: 3, navGap: 3, bannerShade: 0.5, glowIntensity: 0.3,
       )),
-      description: 'Bleu nuit, cyan électrique, finitions premium',
+      description: 'Bleu nuit et cyan · grandes affiches · sélection lumineuse',
       builtIn: true),
   LookTheme(
       'midnight',
@@ -501,8 +501,9 @@ final builtInThemes = <LookTheme>[
         'bg': 0xFF000000, 'surface': 0xFF0E0E12, 'surface2': 0xFF18181E, 'nav': 0xFF050507, 'panel': 0xFF08080B,
         'sheet': 0xF708080B, 'card': 0xFF121218, 'card2': 0xFF0A0A0E, 'tile': 0xFF202028, 'tile2': 0xFF141419,
         'primary': 0xFF6D6AF5, 'secondary': 0xFF8FA3FF, 'tertiary': 0xFFB18CFF,
-      }),
-      description: 'Noir profond, ambiance nocturne',
+        'bgGrad1': 0xFF0A0A1A, 'bgGrad2': 0xFF000000,
+      }, base: const Look(navStyle: 2, cardRadius: 6, radius: 0.6, focusZoom: 1, glow: false, titleWeight: 2, shadows: 1.5, bgType: 1, bgDirection: 0, bgIntensity: 0.5)),
+      description: 'Noir profond · menu en icônes seules · coins nets',
       builtIn: true),
   LookTheme(
       'ocean',
@@ -511,8 +512,9 @@ final builtInThemes = <LookTheme>[
         'bg': 0xFF04101A, 'surface': 0xFF0C1E2C, 'surface2': 0xFF15293A, 'nav': 0xFF061420, 'panel': 0xFF0A1824,
         'sheet': 0xF70A1824, 'card': 0xFF10263A, 'card2': 0xFF0A1A28, 'tile': 0xFF1B3550, 'tile2': 0xFF112538,
         'primary': 0xFF0EA5E9, 'secondary': 0xFF22D3EE, 'tertiary': 0xFF38BDF8, 'muted': 0xFF8FA9BF,
-      }),
-      description: 'Nuances de bleu et de cyan',
+        'bgGrad1': 0xFF0B2A44, 'bgGrad2': 0xFF04101A,
+      }, base: const Look(radius: 1.6, cardRadius: 18, navIndicator: 1, cardGap: 18, posterScale: 1.1, density: 1.1, bgType: 1, bgDirection: 0, bgIntensity: 0.8, focusGlow: true)),
+      description: 'Bleus · formes très arrondies · affiches plus grandes',
       builtIn: true),
   LookTheme(
       'purple',
@@ -521,8 +523,9 @@ final builtInThemes = <LookTheme>[
         'bg': 0xFF0C0618, 'surface': 0xFF1A1030, 'surface2': 0xFF251840, 'nav': 0xFF100820, 'panel': 0xFF140C26,
         'sheet': 0xF7140C26, 'card': 0xFF22163A, 'card2': 0xFF170F2A, 'tile': 0xFF34245A, 'tile2': 0xFF221840,
         'primary': 0xFFA855F7, 'secondary': 0xFFE879F9, 'tertiary': 0xFFC084FC, 'muted': 0xFFA898C0,
-      }),
-      description: 'Violet et nuances lumineuses',
+        'bgGrad1': 0xFF2A1050, 'bgGrad2': 0xFF0C0618, 'bgGrad3': 0xFF1A0830,
+      }, base: const Look(titleCaps: true, navIndicator: 3, focusGlow: true, cardRadius: 14, bgType: 2, bgDirection: 1, bgIntensity: 0.7, glowIntensity: 0.6)),
+      description: 'Violet · dégradé 3 couleurs · titres en majuscules',
       builtIn: true),
   LookTheme(
       'neon',
@@ -532,9 +535,9 @@ final builtInThemes = <LookTheme>[
         'sheet': 0xF70D0B1E, 'card': 0xFF15122C, 'card2': 0xFF0C0A1C, 'tile': 0xFF241F48, 'tile2': 0xFF16132E,
         'primary': 0xFFFF2BD6, 'secondary': 0xFF00F0FF, 'tertiary': 0xFFB6FF00, 'focus': 0xFF00F0FF,
         'navSelected': 0xFF00F0FF,
-      }, base: const Look(borderWidth: 3, bgType: 1, bgDirection: 1, bgIntensity: 0.7)).withColor('bgGrad1', const Color(0xFF1D0638))
+      }, base: const Look(borderWidth: 3, focusZoom: 3, glowIntensity: 0.7, titleCaps: true, navIndicator: 1, cardRadius: 10, bgType: 1, bgDirection: 1, bgIntensity: 0.7)).withColor('bgGrad1', const Color(0xFF1D0638))
           .withColor('bgGrad2', const Color(0xFF05040C)),
-      description: 'Couleurs néon, ambiance futuriste',
+      description: 'Néon · gros contours · sélection très marquée',
       builtIn: true),
   LookTheme(
       'luxury',
@@ -544,8 +547,9 @@ final builtInThemes = <LookTheme>[
         'sheet': 0xF7100D0A, 'card': 0xFF1B1711, 'card2': 0xFF110E0A, 'tile': 0xFF2C2519, 'tile2': 0xFF1C1810,
         'primary': 0xFFD4AF37, 'secondary': 0xFFF0D78C, 'tertiary': 0xFFB8860B, 'focus': 0xFFD4AF37,
         'button': 0xFFD4AF37, 'muted': 0xFFA79C86, 'rating': 0xFFF0D78C,
-      }),
-      description: 'Noir, doré et élégance',
+        'bgGrad1': 0xFF1E170A, 'bgGrad2': 0xFF070605,
+      }, base: const Look(navStyle: 3, titleCaps: true, titleWeight: 0, cardRadius: 4, radius: 0.5, cardGap: 22, posterScale: 1.15, focusZoom: 1, density: 1.2, bgType: 1, bgDirection: 0, bgIntensity: 0.6)),
+      description: 'Noir et or · menu toujours ouvert · affiches XL espacées',
       builtIn: true),
   LookTheme(
       'emerald',
@@ -554,8 +558,9 @@ final builtInThemes = <LookTheme>[
         'bg': 0xFF03100B, 'surface': 0xFF0B1F17, 'surface2': 0xFF132B21, 'nav': 0xFF05150F, 'panel': 0xFF081A13,
         'sheet': 0xF7081A13, 'card': 0xFF0F261C, 'card2': 0xFF091A13, 'tile': 0xFF18392B, 'tile2': 0xFF10281E,
         'primary': 0xFF10B981, 'secondary': 0xFF2DD4BF, 'tertiary': 0xFF34D399, 'muted': 0xFF8CAA9C,
-      }),
-      description: 'Vert profond et turquoise',
+        'bgGrad1': 0xFF0B2A1E, 'bgGrad2': 0xFF03100B,
+      }, base: const Look(navStyle: 1, cardRadius: 16, radius: 1.3, focusGlow: true, density: 1.1, cardGap: 16, bgType: 1, bgDirection: 3, bgIntensity: 0.6)),
+      description: 'Verts · menu compact · coins arrondis',
       builtIn: true),
   LookTheme(
       'crimson',
@@ -565,8 +570,9 @@ final builtInThemes = <LookTheme>[
         'sheet': 0xF713080A, 'card': 0xFF200E11, 'card2': 0xFF15090B, 'tile': 0xFF34161B, 'tile2': 0xFF220E12,
         'primary': 0xFFE11D48, 'secondary': 0xFFF87171, 'tertiary': 0xFFBE123C, 'focus': 0xFFFFFFFF,
         'muted': 0xFFB0989B,
-      }),
-      description: 'Rouge et noir',
+        'bgGrad1': 0xFF2A0A10, 'bgGrad2': 0xFF0A0405,
+      }, base: const Look(cardRadius: 0, radius: 0.3, focusZoom: 3, borderWidth: 3, titleWeight: 2, titleCaps: true, shadows: 1.5, bgType: 1, bgDirection: 0, bgIntensity: 0.6)),
+      description: 'Rouge et noir · coins carrés · effet de sélection fort',
       builtIn: true),
   LookTheme(
       'minimal',
@@ -574,8 +580,8 @@ final builtInThemes = <LookTheme>[
       _palette({
         'primary': 0xFFE5E5E5, 'secondary': 0xFFBDBDBD, 'tertiary': 0xFF9E9E9E, 'progress': 0xFFFFFFFF,
         'badgeNew': 0xFF3F3F46, 'badgeEpisode': 0xFF52525B,
-      }, base: const Look(shadows: 0, glow: false, focusZoom: 1, cardRadius: 6, radius: 0.6, navIndicator: 2, showRatings: false)),
-      description: 'Épuré : sans ombres ni effets, formes nettes',
+      }, base: const Look(shadows: 0, glow: false, focusZoom: 1, cardRadius: 6, radius: 0.6, navIndicator: 2, navStyle: 2, showRatings: false, showBadges: false, titleWeight: 0, cardGap: 18, showBanner: false)),
+      description: 'Épuré · sans bannière, ombres, notes ni badges',
       builtIn: true),
   LookTheme(
       'monochrome',
@@ -585,8 +591,8 @@ final builtInThemes = <LookTheme>[
         'sheet': 0xF7141414, 'card': 0xFF1E1E1E, 'card2': 0xFF151515, 'tile': 0xFF2E2E2E, 'tile2': 0xFF202020,
         'primary': 0xFF9CA3AF, 'secondary': 0xFFD1D5DB, 'tertiary': 0xFF6B7280, 'muted': 0xFF9E9E9E,
         'badgeNew': 0xFF4B5563, 'badgeEpisode': 0xFF6B7280,
-      }),
-      description: 'Nuances de gris',
+      }, base: const Look(cardRadius: 8, glow: false, focusGlow: true, focusZoom: 1, shadows: 0.5, titleWeight: 0)),
+      description: 'Gris · sans halo lumineux · sobre',
       builtIn: true),
   LookTheme(
       'softdark',
@@ -595,8 +601,8 @@ final builtInThemes = <LookTheme>[
         'bg': 0xFF1B1E26, 'surface': 0xFF262A35, 'surface2': 0xFF313643, 'nav': 0xFF1F222B, 'panel': 0xFF22252F,
         'sheet': 0xF722252F, 'card': 0xFF2B2F3B, 'card2': 0xFF232631, 'tile': 0xFF3A3F4E, 'tile2': 0xFF2C303C,
         'primary': 0xFF7C9CFF, 'secondary': 0xFF7FE0C8, 'tertiary': 0xFFF0A6CA, 'muted': 0xFFA9AFBF,
-      }),
-      description: 'Gris doux et lumineux (le plus clair possible en gardant les textes lisibles)',
+      }, base: const Look(radius: 1.4, cardRadius: 20, posterScale: 1.05, density: 1.15, navStyle: 3, cardGap: 18, focusGlow: true, bannerShade: 0.3)),
+      description: 'Gris doux · très arrondi · menu toujours ouvert',
       builtIn: true),
 ];
 
