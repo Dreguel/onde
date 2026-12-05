@@ -735,26 +735,12 @@ class _SectionBody extends StatelessWidget {
         return [
           _Row(
             icon: Icons.auto_awesome_rounded,
-            title: 'Centre de personnalisation',
-            subtitle: 'Thèmes, couleurs, arrière-plans, interface, navigation, cartes, typographie, effets',
+            title: "Changer l'apparence",
+            subtitle: 'Thème, couleur, formes, affiches, menu, effets… (et réglages détaillés)',
             value: s.lookName,
             chevron: true,
             onTap: () => openLookCenter(context),
           ),
-          const _Group('Accès direct'),
-          for (final c in const [
-            ('themes', 'Thèmes', Icons.auto_awesome_rounded),
-            ('colors', 'Couleurs', Icons.palette_rounded),
-            ('backgrounds', 'Arrière-plans', Icons.gradient_rounded),
-            ('interface', 'Interface', Icons.dashboard_customize_rounded),
-            ('navigation', 'Navigation', Icons.view_sidebar_rounded),
-            ('cards', 'Cartes et affiches', Icons.view_carousel_rounded),
-            ('typography', 'Typographie', Icons.text_fields_rounded),
-            ('effects', 'Animations et effets', Icons.animation_rounded),
-            ('home', "Écran d'accueil", Icons.home_rounded),
-            ('advanced', 'Personnalisation avancée', Icons.tune_rounded),
-          ])
-            _Row(icon: c.$3, title: c.$2, chevron: true, onTap: () => openLookCategory(context, c.$1)),
           if (Native.canSwitchIcon) ...[const _Group("Icône de l'appli"), const _IconChooser()],
         ];
 
