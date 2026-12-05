@@ -1192,13 +1192,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     textAlign: TextAlign.center, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
                 const SizedBox(height: 4),
                 Text(item.subtitle.isNotEmpty ? '${item.title} · ${item.subtitle}' : item.title,
-                    textAlign: TextAlign.center, style: const TextStyle(color: C.muted)),
+                    textAlign: TextAlign.center, style: TextStyle(color: C.muted)),
                 const SizedBox(height: 18),
                 if (c.status == CastStatus.error)
                   Text(c.error ?? 'Erreur de diffusion',
-                      textAlign: TextAlign.center, style: const TextStyle(color: C.danger))
+                      textAlign: TextAlign.center, style: TextStyle(color: C.danger))
                 else if (connecting)
-                  const Row(
+                  Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
@@ -1212,7 +1212,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       stream: Stream.periodic(const Duration(seconds: 1)),
                       builder: (_, __) => Text(
                         '${fmtDuration(Duration(seconds: c.position.round()))} / ${fmtDuration(Duration(seconds: c.duration.round()))}',
-                        style: const TextStyle(color: C.muted, fontFeatures: [FontFeature.tabularFigures()]),
+                        style: TextStyle(color: C.muted, fontFeatures: [FontFeature.tabularFigures()]),
                       ),
                     ),
                   const SizedBox(height: 12),
@@ -1243,7 +1243,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   onTap: _stopCast,
                 ),
                 const SizedBox(height: 10),
-                const Text(
+                Text(
                   "Si l'image ne vient pas, ce format n'est pas lisible par le Chromecast (MKV, son AC3…).",
                   textAlign: TextAlign.center,
                   style: TextStyle(color: C.muted, fontSize: 12),
@@ -1523,9 +1523,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (_countdown != null)
-                Text('Épisode suivant dans $_countdown s', style: const TextStyle(color: C.muted, fontSize: 12))
+                Text('Épisode suivant dans $_countdown s', style: TextStyle(color: C.muted, fontSize: 12))
               else if (_creditsShown)
-                const Text('Épisode suivant', style: TextStyle(color: C.muted, fontSize: 12))
+                Text('Épisode suivant', style: TextStyle(color: C.muted, fontSize: 12))
               else
                 StreamBuilder<Duration>(
                   stream: player.stream.position,
@@ -1534,7 +1534,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     final left = player.state.duration - (snap.data ?? Duration.zero);
                     return Text(
                         AppState.I.autoNext ? 'Épisode suivant dans ${math.max(0, left.inSeconds)} s' : 'Épisode suivant',
-                        style: const TextStyle(color: C.muted, fontSize: 12));
+                        style: TextStyle(color: C.muted, fontSize: 12));
                   },
                 ),
               if (_countdown != null) ...[
@@ -1552,7 +1552,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       value: v.clamp(0.0, 1.0),
                       minHeight: 3,
                       backgroundColor: Colors.white12,
-                      color: C.accent,
+                      color: C.progress,
                     ),
                   ),
                 ),
@@ -1661,7 +1661,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                               final now = list?.where((e) => e.isNow).firstOrNull;
                               if (now == null) {
                                 return Text(list == null ? '…' : 'Pas de programme',
-                                    style: const TextStyle(color: C.muted, fontSize: 13));
+                                    style: TextStyle(color: C.muted, fontSize: 13));
                               }
                               return Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1677,7 +1677,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                       value: now.progress,
                                       minHeight: 3,
                                       backgroundColor: Colors.white12,
-                                      color: C.accent,
+                                      color: C.progress,
                                     ),
                                   ),
                                 ],
@@ -1689,7 +1689,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   ),
                   if (pending) ...[
                     const SizedBox(width: 12),
-                    const Text('OK', style: TextStyle(color: C.muted, fontSize: 12, fontWeight: FontWeight.w700)),
+                    Text('OK', style: TextStyle(color: C.muted, fontSize: 12, fontWeight: FontWeight.w700)),
                   ],
                 ],
               ),
@@ -1767,7 +1767,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.wifi_off_rounded, size: 52, color: C.muted),
+          Icon(Icons.wifi_off_rounded, size: 52, color: C.muted),
           const SizedBox(height: 14),
           const Text('Lecture impossible', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
           const SizedBox(height: 8),
@@ -1775,7 +1775,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
             '$fatalError\n\nLe serveur ne répond pas ou refuse la connexion. '
             'Si ça arrive souvent, essaie un autre format live ou un autre User-Agent dans les Réglages.',
             textAlign: TextAlign.center,
-            style: const TextStyle(color: C.muted),
+            style: TextStyle(color: C.muted),
           ),
           const SizedBox(height: 20),
           Row(
@@ -1801,7 +1801,7 @@ class _SheetTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
-        child: Text(text, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: C.muted, letterSpacing: 1)),
+        child: Text(text, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: C.muted, letterSpacing: 1)),
       );
 }
 
@@ -2188,19 +2188,19 @@ class _CastPickerState extends State<_CastPicker> {
                 title: Text(devices[i].name),
                 subtitle: Text(
                   devices[i].kind == TargetKind.chromecast ? 'Chromecast · ${devices[i].model}' : 'TV (DLNA) · ${devices[i].model}',
-                  style: const TextStyle(color: C.muted, fontSize: 12),
+                  style: TextStyle(color: C.muted, fontSize: 12),
                 ),
                 onTap: () => Navigator.pop(context, devices[i]),
               ),
             if (searching)
-              const ListTile(
+              ListTile(
                 leading: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)),
                 title: Text('Recherche sur le Wi-Fi…'),
                 subtitle: Text('Chromecast, Google TV et TV compatibles DLNA', style: TextStyle(color: C.muted, fontSize: 12)),
               )
             else ...[
               if (devices.isEmpty)
-                const ListTile(
+                ListTile(
                   leading: Icon(Icons.portable_wifi_off_rounded, color: C.muted),
                   title: Text('Aucun appareil trouvé'),
                   subtitle: Text("Vérifie que l'appareil et la TV sont sur le même Wi-Fi, et que la TV est allumée."),

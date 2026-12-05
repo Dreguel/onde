@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../core/app_state.dart';
+import '../core/look.dart';
 import '../core/badges.dart';
 import '../core/launcher.dart';
 import '../core/models.dart';
@@ -144,7 +145,7 @@ class _SearchScreenState extends State<SearchScreen> {
   @override
   Widget build(BuildContext context) {
     final pw = posterWidth(context);
-    final posterH = pw * 1.5 + 64;
+    final posterH = pw * 1.5 + (Look.cur.showTitles ? 64 : 30);
     final wide = isWide(context);
     return SafeArea(
       bottom: false,
@@ -263,7 +264,7 @@ class _History extends StatelessWidget {
       children: [
         Row(
           children: [
-            const Expanded(
+            Expanded(
               child: Text('Recherches récentes', style: TextStyle(fontWeight: FontWeight.w700, color: C.muted)),
             ),
             TextButton(onPressed: AppState.I.clearSearchHistory, child: const Text('Effacer')),
@@ -285,7 +286,7 @@ class _History extends StatelessWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.history_rounded, size: 16, color: C.muted),
+                      Icon(Icons.history_rounded, size: 16, color: C.muted),
                       const SizedBox(width: 6),
                       Text(q),
                     ],

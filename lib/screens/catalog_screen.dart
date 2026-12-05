@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/app_state.dart';
+import '../core/look.dart';
 import '../core/badges.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
@@ -128,9 +129,9 @@ class _CatalogScreenState extends State<CatalogScreen> {
                 padding: EdgeInsets.fromLTRB(wide ? 28 : 16, 12, wide ? 28 : 16, 40),
                 gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
                   maxCrossAxisExtent: pw + 16,
-                  mainAxisSpacing: 14,
-                  crossAxisSpacing: 14,
-                  childAspectRatio: pw / (pw * 1.5 + 50),
+                  mainAxisSpacing: Look.cur.cardGap,
+                  crossAxisSpacing: Look.cur.cardGap,
+                  childAspectRatio: pw / (pw * 1.5 + (Look.cur.showTitles ? 50 : 14)),
                 ),
                 itemCount: items.length,
                 itemBuilder: (_, i) => PosterCard(
@@ -212,7 +213,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 2, 20, 0),
               child: Text('${items.length} titre${items.length > 1 ? 's' : ''}',
-                  style: const TextStyle(color: C.muted, fontSize: 12)),
+                  style: TextStyle(color: C.muted, fontSize: 12)),
             ),
             Expanded(child: grid),
           ],

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 
 import 'core/app_state.dart';
+import 'core/look.dart';
 import 'core/errors.dart';
 import 'core/native.dart';
 import 'core/theme.dart';
@@ -31,7 +32,7 @@ Future<void> main() async {
           color: C.surface,
           alignment: Alignment.center,
           padding: const EdgeInsets.all(8),
-          child: const Icon(Icons.error_outline_rounded, color: C.muted, size: 20),
+          child: Icon(Icons.error_outline_rounded, color: C.muted, size: 20),
         );
 
 
@@ -107,7 +108,12 @@ class _TvScaler extends StatelessWidget {
     final wideBase = size.width / base >= 900;
     if (wideBase && size.width / scale < 900) scale = size.width / 900;
     if (!wideBase && size.width / scale >= 900) scale = size.width / 899;
-    if ((scale - 1).abs() < 0.001) return child;
+    // Taille du texte choisie dans Typographie (en plus de celle du système)
+    final ts = Look.cur.textScale;
+    final textScaler = ts == 1 ? mq.textScaler : TextScaler.linear(mq.textScaler.scale(1) * ts);
+    if ((scale - 1).abs() < 0.001) {
+      return ts == 1 ? child : MediaQuery(data: mq.copyWith(textScaler: textScaler), child: child);
+    }
     final logical = Size(size.width / scale, size.height / scale);
     return FittedBox(
       fit: BoxFit.fill,
@@ -122,6 +128,7 @@ class _TvScaler extends StatelessWidget {
             padding: mq.padding / scale,
             viewPadding: mq.viewPadding / scale,
             viewInsets: mq.viewInsets / scale,
+            textScaler: textScaler,
           ),
           child: child,
         ),

@@ -116,7 +116,7 @@ class _PinPadState extends State<_PinPad> {
                     child: SizedBox(
                       width: 240,
                       child: Text(widget.subtitle,
-                          textAlign: TextAlign.center, style: const TextStyle(color: C.muted, fontSize: 13)),
+                          textAlign: TextAlign.center, style: TextStyle(color: C.muted, fontSize: 13)),
                     ),
                   ),
                 const SizedBox(height: 18),

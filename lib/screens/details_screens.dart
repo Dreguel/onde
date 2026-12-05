@@ -426,7 +426,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                     ]),
                     if ((i?.genre ?? '').isNotEmpty) ...[
                       const SizedBox(height: 4),
-                      Text(i!.genre, style: const TextStyle(color: C.muted, fontSize: 13)),
+                      Text(i!.genre, style: TextStyle(color: C.muted, fontSize: 13)),
                     ],
                     const SizedBox(height: 16),
                     _mainButton(context, pos > 0 ? 'Reprendre' : 'Lecture', () => Launcher.playMovie(context, m)),
@@ -440,14 +440,14 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                               child: LinearProgressIndicator(
                                 value: pos / dur,
                                 minHeight: 4,
-                                color: C.accent,
+                                color: C.progress,
                                 backgroundColor: Colors.white24,
                               ),
                             ),
                           ),
                           const SizedBox(width: 10),
                           Text('Reste ${fmtDuration(Duration(seconds: math.max(0, dur - pos)))}',
-                              style: const TextStyle(color: C.muted, fontSize: 12)),
+                              style: TextStyle(color: C.muted, fontSize: 12)),
                         ],
                       ),
                     ],
@@ -503,11 +503,11 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                     if ((i?.cast ?? '').isNotEmpty) ...[
                       const SizedBox(height: 12),
                       Text('Avec : ${i!.cast}',
-                          maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(color: C.muted)),
+                          maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(color: C.muted)),
                     ],
                     if ((i?.director ?? '').isNotEmpty) ...[
                       const SizedBox(height: 6),
-                      Text('Réalisation : ${i!.director}', style: const TextStyle(color: C.muted)),
+                      Text('Réalisation : ${i!.director}', style: TextStyle(color: C.muted)),
                     ],
                     const SizedBox(height: 30),
                   ],
@@ -700,7 +700,7 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                         if (((i?.genre.isNotEmpty ?? false) ? i!.genre : s.genre).isNotEmpty) ...[
                           const SizedBox(height: 4),
                           Text((i?.genre.isNotEmpty ?? false) ? i!.genre : s.genre,
-                              style: const TextStyle(color: C.muted, fontSize: 13)),
+                              style: TextStyle(color: C.muted, fontSize: 13)),
                         ],
                         const SizedBox(height: 16),
                         if (i != null && target != null)
@@ -762,7 +762,7 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                         if ((i?.cast ?? '').isNotEmpty) ...[
                           const SizedBox(height: 10),
                           Text('Avec : ${i!.cast}',
-                              maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: C.muted)),
+                              maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: C.muted)),
                         ],
                       ],
                     ),
@@ -800,7 +800,7 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                                     seasons.length > 1
                                         ? '${episodes.length} épisode${episodes.length > 1 ? 's' : ''}'
                                         : '${season == 0 ? 'Bonus' : 'Saison $season'} · ${episodes.length} épisode${episodes.length > 1 ? 's' : ''}',
-                                    style: const TextStyle(color: C.muted, fontSize: 13)),
+                                    style: TextStyle(color: C.muted, fontSize: 13)),
                               ],
                             ),
                             if (seasons.length > _maxTabs) ...[
@@ -950,7 +950,7 @@ class _EpisodeRow extends StatelessWidget {
                             child: LinearProgressIndicator(
                               value: pos / dur,
                               minHeight: 4,
-                              color: C.accent,
+                              color: C.progress,
                               backgroundColor: Colors.black54,
                             ),
                           ),
@@ -976,13 +976,13 @@ class _EpisodeRow extends StatelessWidget {
                       ],
                     ),
                     if (e.durationSecs > 0)
-                      Text('${(e.durationSecs / 60).round()} min', style: const TextStyle(color: C.muted, fontSize: 12)),
+                      Text('${(e.durationSecs / 60).round()} min', style: TextStyle(color: C.muted, fontSize: 12)),
                     if (e.plot.isNotEmpty) ...[
                       const SizedBox(height: 4),
                       Text(e.plot,
                           maxLines: wide ? 3 : 2,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: C.muted, fontSize: 13)),
+                          style: TextStyle(color: C.muted, fontSize: 13)),
                     ],
                   ],
                 ),

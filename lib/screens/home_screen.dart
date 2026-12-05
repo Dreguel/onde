@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core/app_state.dart';
+import '../core/look.dart';
 import '../core/badges.dart';
 import '../core/errors.dart';
 import '../core/tmdb.dart';
@@ -35,6 +37,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// plus d'étape « lettres » avant la photo. Au-delà de 0,6 s, on affiche quand même.
   Future<void> _showSpot(_Spot sp) async {
     final seq = ++_spotSeq;
+    if (!Look.cur.showBanner) return; // bannière masquée : rien à préparer
     if (sp.image.isNotEmpty && sp.kicker != 'EN DIRECT') {
       await NetImage.precache(context, sp.image, sp.landscape ? 1280 : 400)
           .timeout(const Duration(milliseconds: 600), onTimeout: () {});
@@ -200,8 +203,8 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final s = AppState.I;
     final wide = isWide(context);
-    final pw = wide ? 122.0 : posterWidth(context);
-    final posterH = pw * 1.5 + 64;
+    final pw = wide ? 122.0 * Look.cur.posterScale : posterWidth(context);
+    final posterH = pw * 1.5 + (Look.cur.showTitles ? 64 : 30);
     final wideW = wide ? 268.0 : 236.0;
     final wideH = wideW * 9 / 16 + 22;
 
@@ -264,7 +267,13 @@ class _HomeScreenState extends State<HomeScreen> {
           'newmovies': show('newmovies') ? recentMovies.length : 0,
           'newseries': show('newseries') ? recentSeries.length : 0,
         };
-        final firstRail = order.entries.firstWhere((e) => e.value > 0, orElse: () => const MapEntry('', 0)).key;
+        String groupOf(String id) => id.startsWith('top10') ? 'top10' : id;
+        final orderedIds = order.keys.toList()
+          ..sort((a, b) {
+            final ra = Look.cur.railOrder.indexOf(groupOf(a)), rb = Look.cur.railOrder.indexOf(groupOf(b));
+            return ra != rb ? ra.compareTo(rb) : order.keys.toList().indexOf(a).compareTo(order.keys.toList().indexOf(b));
+          });
+        final firstRail = orderedIds.firstWhere((id) => order[id]! > 0, orElse: () => '');
         bool first(String id, int i) => wide && i == 0 && firstRail == id;
 
         // La fiche du haut ne se met à jour que si on s'arrête ~0,2 s sur un titre (navigation rapide fluide)
@@ -332,6 +341,7 @@ class _HomeScreenState extends State<HomeScreen> {
         final rails = <Widget>[
             Rail(
               title: 'Continuer à regarder',
+              group: 'continue',
               actionNode: wide ? _actionNode('continue') : null,
               actionLabel: 'Gérer',
               onAction: () => _manageContinue(context),
@@ -362,6 +372,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             Rail(
               title: 'Top 10 des films cette semaine',
+              group: 'top10',
               count: show('top10') ? topMovies.length : 0,
               itemWidth: pw + 52,
               height: posterH,
@@ -369,6 +380,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             Rail(
               title: 'Top 10 des séries cette semaine',
+              group: 'top10',
               count: show('top10') ? topSeries.length : 0,
               itemWidth: pw + 52,
               height: posterH,
@@ -376,6 +388,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             Rail(
               title: 'Nouveaux épisodes',
+              group: 'newepisodes',
               count: show('newepisodes') ? newEps.length : 0,
               itemWidth: pw,
               height: posterH,
@@ -385,6 +398,7 @@ class _HomeScreenState extends State<HomeScreen> {
               if (row.isNotEmpty && show(id))
                 Rail(
                   title: title,
+                  group: id,
                   actionLabel: row == recentCh ? 'Gérer' : null,
                   actionNode: wide && row == recentCh ? _actionNode('recents') : null,
                   onAction: row == recentCh ? () => _manageRecents(context) : null,
@@ -405,6 +419,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
             Rail(
               title: 'Ma liste',
+              group: 'mylist',
               count: show('mylist') ? favMovies.length + favSeries.length : 0,
               itemWidth: pw,
               height: posterH,
@@ -414,6 +429,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             Rail(
               title: 'Films ajoutés récemment',
+              group: 'newmovies',
               count: show('newmovies') ? recentMovies.length : 0,
               itemWidth: pw,
               height: posterH,
@@ -421,6 +437,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             Rail(
               title: 'Séries mises à jour',
+              group: 'newseries',
               count: show('newseries') ? recentSeries.length : 0,
               itemWidth: pw,
               height: posterH,
@@ -430,6 +447,7 @@ class _HomeScreenState extends State<HomeScreen> {
             for (final row in movieRows)
               Rail(
                 title: row.key.name,
+                group: 'categories',
                 count: row.value.length,
                 itemWidth: pw,
                 height: posterH,
@@ -439,6 +457,7 @@ class _HomeScreenState extends State<HomeScreen> {
             for (final row in seriesRows)
               Rail(
                 title: row.key.name,
+                group: 'categories',
                 count: row.value.length,
                 itemWidth: pw,
                 height: posterH,
@@ -446,20 +465,43 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
         ];
 
+        // Ordre des rubriques choisi dans Personnalisation > Accueil (tri stable)
+        final railOrder = Look.cur.railOrder;
+        int rank(Widget w) {
+          final r = railOrder.indexOf(w is Rail ? w.group : '');
+          return r < 0 ? railOrder.length : r;
+        }
+
+        if (!listEquals(railOrder, Look.defaultRailOrder)) {
+          final indexed = rails.indexed.toList()
+            ..sort((a, b) {
+              final c = rank(a.$2).compareTo(rank(b.$2));
+              return c != 0 ? c : a.$1.compareTo(b.$1);
+            });
+          rails
+            ..clear()
+            ..addAll(indexed.map((e) => e.$2));
+        }
+
         if (wide) {
           if (_spot.value == null && heroes.isNotEmpty) {
             final h = heroes.first;
             _spot.value = h is Movie ? _Spot.movie(h) : _Spot.series(h as Series);
           }
+          // Bannière du haut masquable (Personnalisation > Accueil)
+          final banner = Look.cur.showBanner;
           return Stack(
             children: [
-              Positioned.fill(child: RepaintBoundary(child: _SpotBackground(spot: _spot))),
+              if (banner) Positioned.fill(child: RepaintBoundary(child: _SpotBackground(spot: _spot))),
               Column(
                 children: [
-                  SizedBox(
-                    height: math.max(200, MediaQuery.sizeOf(context).height * 0.42),
-                    child: RepaintBoundary(child: _SpotInfo(spot: _spot)),
-                  ),
+                  if (banner)
+                    SizedBox(
+                      height: math.max(200, MediaQuery.sizeOf(context).height * 0.42),
+                      child: RepaintBoundary(child: _SpotInfo(spot: _spot)),
+                    )
+                  else
+                    SizedBox(height: MediaQuery.paddingOf(context).top + 12),
                   Expanded(
                     child: RepaintBoundary(
                       child: Builder(builder: (context) {
@@ -598,7 +640,7 @@ class _SpotBackground extends StatelessWidget {
         final size = MediaQuery.sizeOf(context);
         return AnimatedSwitcher(
           // Mode léger : changement instantané (pas de fondu plein écran)
-          duration: AppState.I.lite ? Duration.zero : const Duration(milliseconds: 220),
+          duration: AppState.I.lite ? Duration.zero : Look.cur.dur(220),
           child: sp == null
               ? const SizedBox.expand()
               : Stack(
@@ -672,6 +714,19 @@ class _SpotBackground extends StatelessWidget {
                         ),
                       ),
                     ),
+                    // Dégradé sombre en plus derrière les textes (réglable, absent d'origine)
+                    if (Look.cur.bannerShade > 0)
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: [
+                              Colors.black.withValues(alpha: 0.55 * Look.cur.bannerShade),
+                              Colors.black.withValues(alpha: 0),
+                            ],
+                            stops: const [0.2, 0.7],
+                          ),
+                        ),
+                      ),
                   ],
                 ),
         );
@@ -741,7 +796,7 @@ class _SpotInfo extends StatelessWidget {
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(2),
                           child: LinearProgressIndicator(
-                            value: sp.progress, minHeight: 3, color: C.accent, backgroundColor: Colors.white24),
+                            value: sp.progress, minHeight: 3, color: C.progress, backgroundColor: Colors.white24),
                         ),
                       ),
                     ],
@@ -798,7 +853,7 @@ Future<void> _manageRecents(BuildContext context) {
                   ],
                 ),
               ),
-              const Padding(
+              Padding(
                 padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
                 child: Text('Choisis une chaîne pour la retirer de la liste.',
                     style: TextStyle(color: C.muted, fontSize: 13)),
@@ -823,7 +878,7 @@ Future<void> _manageRecents(BuildContext context) {
                               child: NetImage(c.logo, label: c.name, fit: BoxFit.contain, cacheWidth: 160),
                             ),
                             title: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                            trailing: const Icon(Icons.close_rounded, color: C.muted),
+                            trailing: Icon(Icons.close_rounded, color: C.muted),
                             onTap: () => s.removeRecentChannel(c.id),
                           );
                         },
@@ -858,7 +913,7 @@ Future<void> _manageContinue(BuildContext context) {
                 padding: EdgeInsets.fromLTRB(20, 0, 20, 4),
                 child: Text('Continuer à regarder', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
               ),
-              const Padding(
+              Padding(
                 padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
                 child: Text('Choisis un titre pour le retirer ou le marquer comme vu.',
                     style: TextStyle(color: C.muted, fontSize: 13)),
@@ -887,7 +942,7 @@ Future<void> _manageContinue(BuildContext context) {
                               asStr(e.value['sub']).isNotEmpty ? asStr(e.value['sub']) : '${(pos * 100 / dur).round()} % vu',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(color: C.muted),
+                              style: TextStyle(color: C.muted),
                             ),
                             trailing: const Icon(Icons.more_horiz_rounded),
                             onTap: () => Menus.continueEntry(ctx, e.key, e.value),

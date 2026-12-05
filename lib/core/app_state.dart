@@ -2,11 +2,13 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart' show Color, Colors;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'errors.dart';
 import 'native.dart';
+import 'look.dart';
 import 'theme.dart';
 import 'models.dart';
 import 'xtream_api.dart';
@@ -155,33 +157,152 @@ class AppState extends ChangeNotifier {
   bool get lite => perfMode == 1 || (perfMode == 0 && lowEndDevice);
 
   // ---------------- Apparence (propre à chaque profil) ----------------
-  // Un profil qui n'a jamais rien choisi reprend les réglages d'avant (communs).
-  int _look(String key, int def) => _prefs.getInt('look.$key#${profile.id}') ?? optInt(key, def);
+  // Chaque profil a son apparence complète (`Look`), ses thèmes personnels, et le nom du thème
+  // dont elle vient. Un aperçu en cours (`lookDraft`) s'affiche partout sans être enregistré.
 
-  Future<void> _setLook(String key, int v) async {
-    await _prefs.setInt('look.$key#${profile.id}', v);
-    _applyLook();
+  /// Apparence enregistrée du profil actuel.
+  Look look = const Look();
+
+  /// Nom du thème d'où vient l'apparence (affiché dans le centre de personnalisation).
+  String lookName = 'UTOPIA ORIGINAL';
+
+  /// Aperçu en cours (null = aucun) : visible partout, effacé si on annule.
+  Look? lookDraft;
+
+  String get _lookKey => 'look2#${profile.id}';
+  String get _lookNameKey => 'look2.name#${profile.id}';
+  String get _themesKey => 'look2.themes#${profile.id}';
+
+  void _loadLook() {
+    final raw = _prefs.getString(_lookKey);
+    look = raw != null ? Look.decode(raw) : _legacyLook();
+    lookName = _prefs.getString(_lookNameKey) ?? (raw == null && look.sameAs(const Look()) ? 'UTOPIA ORIGINAL' : 'Personnalisé');
+    lookDraft = null;
+    C.apply(look);
+  }
+
+  /// Reprend les choix faits avec l'ancienne page Apparence (couleur, fond, taille, contour, badges).
+  Look _legacyLook() {
+    int old(String key, int def) => _prefs.getInt('look.$key#${profile.id}') ?? optInt(key, def);
+    final theme = old('theme', 0), bgi = old('bg', 0), size = old('uiSize', 0), focusCol = old('focusColor', 0);
+    var l = const Look();
+    final cols = <String, int>{};
+    if (theme > 0 && theme < appThemes.length) {
+      final t = appThemes[theme];
+      cols['primary'] = t.a.toARGB32();
+      cols['secondary'] = t.b.toARGB32();
+      cols['tertiary'] = t.c.toARGB32();
+    }
+    if (bgi > 0 && bgi < appBackgrounds.length) {
+      final b = appBackgrounds[bgi];
+      final accent = Color(cols['primary'] ?? 0xFF8B5CF6);
+      Color tint(Color c, double a) => b.tinted ? Color.alphaBlend(accent.withValues(alpha: a), c) : c;
+      final bg = tint(b.bg, 0.07), sf = tint(b.surface, 0.09), sf2 = tint(b.surface2, 0.11);
+      cols.addAll({
+        'bg': bg.toARGB32(),
+        'surface': sf.toARGB32(),
+        'surface2': sf2.toARGB32(),
+        'panel': Color.lerp(bg, sf, 0.55)!.toARGB32(),
+        'nav': Color.lerp(bg, sf, 0.25)!.toARGB32(),
+        'card': Color.lerp(sf, sf2, 0.4)!.toARGB32(),
+        'card2': Color.lerp(bg, sf, 0.6)!.toARGB32(),
+        'tile': Color.lerp(sf2, Colors.white, 0.07)!.toARGB32(),
+        'tile2': Color.lerp(sf, sf2, 0.6)!.toARGB32(),
+      });
+    }
+    if (focusCol == 1) cols['focus'] = cols['primary'] ?? 0xFF8B5CF6;
+    if (cols.isNotEmpty) l = l.copyWith(colors: cols);
+    if (size > 0 && size <= 2) l = l.copyWith(uiSize: size);
+    if (!opt('badges', true)) l = l.copyWith(showBadges: false);
+    return l;
+  }
+
+  /// Apparence affichée en ce moment (aperçu compris).
+  Look get shownLook => lookDraft ?? look;
+
+  void _show(Look l) {
+    C.apply(l);
     notifyListeners();
     rebuildEverything();
   }
 
-  void _applyLook() {
-    C.applyBackground(bgStyle);
-    C.applyTheme(themeIndex);
+  /// Aperçu en direct : tout l'écran change, rien n'est enregistré.
+  void previewLook(Look l) {
+    lookDraft = l;
+    _show(l);
   }
 
-  int get themeIndex => _look('theme', 0);
-  Future<void> setTheme(int i) => _setLook('theme', i);
+  bool get hasLookDraft => lookDraft != null && !lookDraft!.sameAs(look);
 
-  int get bgStyle => _look('bg', 0);
-  Future<void> setBackground(int i) => _setLook('bg', i);
+  /// Annule l'aperçu : on revient à l'apparence enregistrée.
+  void cancelLookDraft() {
+    if (lookDraft == null) return;
+    lookDraft = null;
+    _show(look);
+  }
 
-  int get uiSize => _look('uiSize', 0).clamp(0, 2);
-  double get uiScale => const [1.0, 0.9, 1.1][uiSize];
-  Future<void> setUiSize(int i) => _setLook('uiSize', i);
+  /// Enregistre l'aperçu (ou l'apparence donnée) pour ce profil.
+  Future<void> applyLook([Look? l, String? name]) async {
+    final v = l ?? lookDraft ?? look;
+    look = v;
+    lookDraft = null;
+    if (name != null) lookName = name;
+    if (name == null && l == null) lookName = _matchingThemeName(v) ?? 'Personnalisé';
+    await _prefs.setString(_lookKey, v.encode());
+    await _prefs.setString(_lookNameKey, lookName);
+    _show(v);
+  }
 
-  bool get focusAccent => _look('focusColor', 0) == 1;
-  Future<void> setFocusColor(int i) => _setLook('focusColor', i);
+  String? _matchingThemeName(Look v) {
+    for (final t in [...builtInThemes, ...userThemes]) {
+      if (t.look.sameAs(v)) return t.name;
+    }
+    return null;
+  }
+
+  /// Thèmes personnels du profil.
+  List<LookTheme> get userThemes {
+    final raw = _prefs.getString(_themesKey);
+    if (raw == null) return const [];
+    try {
+      final list = jsonDecode(raw);
+      return [if (list is List) ...list.map(LookTheme.fromJson).whereType<LookTheme>()];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> _saveThemes(List<LookTheme> list) async {
+    await _prefs.setString(_themesKey, jsonEncode([for (final t in list) t.toJson()]));
+    notifyListeners();
+  }
+
+  /// Enregistre une apparence comme thème personnel (remplace celui du même nom).
+  Future<LookTheme> saveUserTheme(String name, Look l) async {
+    final list = [...userThemes];
+    final i = list.indexWhere((t) => t.name.toLowerCase() == name.toLowerCase());
+    final t = LookTheme(i >= 0 ? list[i].id : 'u${DateTime.now().millisecondsSinceEpoch}', name, l);
+    if (i >= 0) {
+      list[i] = t;
+    } else {
+      list.add(t);
+    }
+    await _saveThemes(list);
+    return t;
+  }
+
+  Future<void> renameUserTheme(String id, String name) async {
+    final list = [for (final t in userThemes) t.id == id ? LookTheme(t.id, name, t.look) : t];
+    await _saveThemes(list);
+    if (list.any((t) => t.id == id && t.look.sameAs(look))) {
+      lookName = name;
+      await _prefs.setString(_lookNameKey, name);
+    }
+  }
+
+  Future<void> deleteUserTheme(String id) => _saveThemes([for (final t in userThemes) if (t.id != id) t]);
+
+  double get uiScale => Look.cur.uiScale;
 
   // Sur TV, l'image animée redessine tout l'écran en continu : désactivée par défaut
   bool get animations => opt('animations', !Native.isTv) && !lite;
@@ -191,7 +312,7 @@ class AppState extends ChangeNotifier {
   // Qualité des bandes-annonces : 0 auto (720p), 1 = 480p, 2 = 720p, 3 = 1080p
   int get trailerQuality => optInt('trailerQuality', 0);
   int get trailerMaxHeight => const [720, 480, 720, 1080][trailerQuality.clamp(0, 3)];
-  bool get badges => opt('badges', true);
+  bool get badges => Look.cur.showBadges;
   bool get autoNext => opt('autoNext', true);
   int get autoNextDelay => optInt('autoNextDelay', 10);
   /// 0 = bouton « Passer », 1 = passer automatiquement, 2 = désactivé
@@ -306,7 +427,7 @@ class AppState extends ChangeNotifier {
     lowEndDevice = Native.lowEnd;
     searchHistory = _prefs.getStringList('searchHistory') ?? [];
     _loadProfiles();
-    _applyLook();
+    _loadLook();
     final lastId = _prefs.getString('currentAccount');
     if (lastId != null) {
       for (final a in accounts) {
@@ -341,7 +462,7 @@ class AppState extends ChangeNotifier {
     await _prefs.setString('currentProfile', p.id);
     if (current != null) _loadScoped();
     _applyFilter();
-    if (lookChanged) _applyLook();
+    if (lookChanged) _loadLook();
     notifyListeners();
     // Chaque profil a ses couleurs, son fond, sa taille d'interface
     if (lookChanged) rebuildEverything();

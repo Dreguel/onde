@@ -238,10 +238,10 @@ class _DownloadDialogState extends State<_DownloadDialog> {
             if (progress != null && progress! < 1)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
-                child: Text('${(progress! * 100).round()} %', style: const TextStyle(color: C.muted)),
+                child: Text('${(progress! * 100).round()} %', style: TextStyle(color: C.muted)),
               ),
           ] else
-            Text('Échec : $error', style: const TextStyle(color: C.danger)),
+            Text('Échec : $error', style: TextStyle(color: C.danger)),
         ],
       ),
       actions: [

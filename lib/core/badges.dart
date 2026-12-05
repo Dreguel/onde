@@ -19,20 +19,20 @@ int get _now => DateTime.now().millisecondsSinceEpoch ~/ 1000;
 const _week = 7 * 24 * 3600;
 
 Tag? _quality(String name) {
-  if (_q4k.hasMatch(name)) return const Tag('4K', Colors.white, Colors.black);
-  if (_hdr.hasMatch(name)) return const Tag('HDR', Colors.white, Colors.black);
+  if (_q4k.hasMatch(name)) return Tag('4K', C.badgeQuality, C.on(C.badgeQuality));
+  if (_hdr.hasMatch(name)) return Tag('HDR', C.badgeQuality, C.on(C.badgeQuality));
   return null;
 }
 
 Tag? movieTag(Movie m) {
   if (!AppState.I.badges) return null;
-  if (m.added > 0 && _now - m.added < _week) return Tag('NOUVEAU', C.accent, Colors.white);
+  if (m.added > 0 && _now - m.added < _week) return Tag('NOUVEAU', C.badgeNew, C.on(C.badgeNew));
   return _quality(m.name);
 }
 
 Tag? seriesTag(Series x) {
   final s = AppState.I;
   if (!s.badges) return null;
-  if (s.hasNewEpisodes(x)) return Tag('NOUVEL ÉPISODE', C.accent2, Colors.black);
+  if (s.hasNewEpisodes(x)) return Tag('NOUVEL ÉPISODE', C.badgeEpisode, C.on(C.badgeEpisode));
   return _quality(x.name);
 }

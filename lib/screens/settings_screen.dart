@@ -13,7 +13,7 @@ import '../core/tmdb.dart';
 import '../core/updater.dart';
 import '../player/tracks.dart';
 import '../widgets/common.dart';
-import '../widgets/look_panel.dart';
+import 'look_center.dart';
 import '../widgets/panels.dart';
 import '../widgets/pin_pad.dart';
 import 'profiles_screen.dart';
@@ -33,7 +33,7 @@ const _sections = [
   _Sec('lecture', 'Lecture', 'Épisode suivant, intro, langues, sous-titres', Icons.play_circle_rounded),
   _Sec('direct', 'Direct et zapping', 'Changer de chaîne, ordre des chaînes', Icons.live_tv_rounded),
   _Sec('accueil', "Écran d'accueil", 'Lignes affichées, animations, bandes-annonces', Icons.home_rounded),
-  _Sec('apparence', 'Apparence', 'Couleur, fond, taille (par profil)', Icons.palette_rounded),
+  _Sec('apparence', 'Apparence', 'Thèmes et personnalisation (par profil)', Icons.palette_rounded),
   _Sec('contenu', 'Contenu et catégories', 'Catégories masquées, contenus adultes', Icons.category_rounded),
   _Sec('parental', 'Contrôle parental', 'Code PIN', Icons.shield_rounded),
   _Sec('sauvegarde', 'Sauvegarde', 'Garder ta progression (facultatif)', Icons.backup_rounded),
@@ -76,7 +76,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 selected: false,
                 onTap: () => Navigator.of(context).push(MaterialPageRoute(
                   builder: (_) => Scaffold(
-                    appBar: AppBar(title: Text(_sections[i].title), backgroundColor: C.bg),
+                    appBar: AppBar(title: Text(_sections[i].title), backgroundColor: C.scaffold),
                     body: _SectionBody(sec: _sections[i]),
                   ),
                 )),
@@ -732,37 +732,30 @@ class _SectionBody extends StatelessWidget {
         ];
 
       case 'apparence':
-        const sizes = [MapEntry(1, 'Petite'), MapEntry(0, 'Normale'), MapEntry(2, 'Grande')];
-        const outlines = [MapEntry(0, 'Blanc'), MapEntry(1, 'Couleur du thème')];
         return [
-          const _Group('Couleur'),
-          const ThemePicker(),
-          const _Group('Fond'),
-          const BackgroundPicker(),
-          const _Group('Interface'),
           _Row(
-            icon: Icons.format_size_rounded,
-            title: "Taille de l'interface",
-            subtitle: 'Textes, affiches et menus, tout ensemble',
-            value: _label(sizes, s.uiSize),
-            onTap: () => _pick(context, "Taille de l'interface", sizes, s.uiSize, s.setUiSize),
+            icon: Icons.auto_awesome_rounded,
+            title: 'Centre de personnalisation',
+            subtitle: 'Thèmes, couleurs, arrière-plans, interface, navigation, cartes, typographie, effets',
+            value: s.lookName,
+            chevron: true,
+            onTap: () => openLookCenter(context),
           ),
-          _Row(
-            icon: Icons.highlight_alt_rounded,
-            title: 'Contour de sélection',
-            subtitle: 'Couleur du cadre autour de ce qui est sélectionné',
-            value: _label(outlines, s.focusAccent ? 1 : 0),
-            onTap: () => _pick(context, 'Contour de sélection', outlines, s.focusAccent ? 1 : 0, s.setFocusColor),
-          ),
+          const _Group('Accès direct'),
+          for (final c in const [
+            ('themes', 'Thèmes', Icons.auto_awesome_rounded),
+            ('colors', 'Couleurs', Icons.palette_rounded),
+            ('backgrounds', 'Arrière-plans', Icons.gradient_rounded),
+            ('interface', 'Interface', Icons.dashboard_customize_rounded),
+            ('navigation', 'Navigation', Icons.view_sidebar_rounded),
+            ('cards', 'Cartes et affiches', Icons.view_carousel_rounded),
+            ('typography', 'Typographie', Icons.text_fields_rounded),
+            ('effects', 'Animations et effets', Icons.animation_rounded),
+            ('home', "Écran d'accueil", Icons.home_rounded),
+            ('advanced', 'Personnalisation avancée', Icons.tune_rounded),
+          ])
+            _Row(icon: c.$3, title: c.$2, chevron: true, onTap: () => openLookCategory(context, c.$1)),
           if (Native.canSwitchIcon) ...[const _Group("Icône de l'appli"), const _IconChooser()],
-          const _Group('Affiches'),
-          _Row(
-            icon: Icons.new_releases_rounded,
-            title: 'Badges sur les affiches',
-            subtitle: '« Nouveau », « Nouvel épisode », 4K, HDR',
-            toggle: s.badges,
-            onTap: () => s.setOpt('badges', !s.badges),
-          ),
         ];
 
       case 'contenu':
@@ -1045,7 +1038,7 @@ class _SectionBody extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Clé « API v3 » gratuite de themoviedb.org. Laisse vide pour utiliser la clé intégrée.',
+            Text('Clé « API v3 » gratuite de themoviedb.org. Laisse vide pour utiliser la clé intégrée.',
                 style: TextStyle(color: C.muted, fontSize: 13)),
             const SizedBox(height: 12),
             TextField(controller: c, autofocus: true, decoration: const InputDecoration(hintText: 'Clé API v3')),
@@ -1078,7 +1071,7 @@ class _HiddenCatsPageState extends State<_HiddenCatsPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(widget.title), backgroundColor: C.bg),
+      appBar: AppBar(title: Text(widget.title), backgroundColor: C.scaffold),
       body: ListenableBuilder(
         listenable: AppState.I,
         builder: (context, _) {
