@@ -12,7 +12,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:onde/core/app_state.dart';
 import 'package:onde/core/look.dart';
-import 'package:onde/screens/look_center.dart';
 import 'package:onde/core/theme.dart';
 import 'package:onde/main.dart';
 import 'package:onde/screens/catalog_screen.dart';
@@ -295,31 +294,6 @@ void main() {
       before: () async {
         await t.tap(find.byIcon(Icons.palette_outlined).first);
         await t.pump(const Duration(milliseconds: 500));
-      }));
-  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV centre de personnalisation', (t) => _shot(t, tv, '22_perso_centre', const LookCenterPage()));
-  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV perso thèmes', (t) => _shot(t, tv, '23_perso_themes', const LookCenterPage(),
-      before: () async {
-        await t.tap(find.text('Thèmes'));
-        await t.pump(const Duration(milliseconds: 600));
-      }));
-  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV perso couleurs', (t) => _shot(t, tv, '24_perso_couleurs', const LookCenterPage(),
-      before: () async {
-        await t.tap(find.text('Couleurs'));
-        await t.pump(const Duration(milliseconds: 600));
-      }));
-  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV perso une couleur', (t) => _shot(t, tv, '25_perso_couleur', const LookCenterPage(),
-      before: () async {
-        await t.tap(find.text('Couleurs'));
-        for (var i = 0; i < 10; i++) {
-          await t.pump(const Duration(milliseconds: 100));
-        }
-        await t.tap(find.text('Couleur principale').first, warnIfMissed: false);
-        await t.pump(const Duration(milliseconds: 600));
-      }));
-  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'Téléphone perso cartes', (t) => _shot(t, phone, '16_perso_cartes', const LookCenterPage(),
-      before: () async {
-        await t.tap(find.text('Cartes et affiches'));
-        await t.pump(const Duration(milliseconds: 600));
       }));
   testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV accueil premium', (t) async {
     await withLook(theme('premium').look);
