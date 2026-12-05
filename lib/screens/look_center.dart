@@ -479,7 +479,7 @@ List<Widget> _content(BuildContext context, String id) {
         ),
         _ChoiceRow(
           title: 'Indicateur de sélection',
-          options: const ['Barre', 'Fond', 'Aucun'],
+          options: const ['Barre', 'Fond', 'Aucun', 'Barre + fond'],
           value: l.navIndicator,
           onChanged: (v) => _edit((x) => x.copyWith(navIndicator: v)),
         ),
@@ -522,6 +522,12 @@ List<Widget> _content(BuildContext context, String id) {
           options: const ['Aucun', 'Léger', 'Normal', 'Fort'],
           value: l.focusZoom,
           onChanged: (v) => _edit((x) => x.copyWith(focusZoom: v)),
+        ),
+        _ToggleRow(
+          title: 'Fond éclairci à la sélection',
+          subtitle: "L'élément sélectionné devient légèrement plus lumineux",
+          value: l.focusGlow,
+          onChanged: (v) => _edit((x) => x.copyWith(focusGlow: v)),
         ),
         _ToggleRow(
           title: 'Contour à la sélection',
@@ -957,6 +963,17 @@ class _HomeBody extends StatelessWidget {
           value: l.showBanner,
           onChanged: (v) => _edit((x) => x.copyWith(showBanner: v)),
         ),
+        if (l.showBanner)
+          _StepRow(
+            title: 'Dégradé sombre derrière les textes',
+            subtitle: 'Plus de contraste pour le titre et le résumé de la bannière',
+            value: l.bannerShade,
+            min: 0,
+            max: 1,
+            step: 0.1,
+            format: (v) => v == 0 ? 'Origine' : '${(v * 100).round()} %',
+            onChanged: (v) => _edit((x) => x.copyWith(bannerShade: v)),
+          ),
         const _Group('Rubriques : ordre et affichage'),
         const _Note('▲ / ▼ pour déplacer une rubrique, l\'interrupteur pour l\'afficher ou la masquer.'),
         for (var i = 0; i < order.length; i++)

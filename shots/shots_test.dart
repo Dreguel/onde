@@ -319,4 +319,12 @@ void main() {
         await t.tap(find.text('Cartes et affiches'));
         await t.pump(const Duration(milliseconds: 600));
       }));
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV accueil premium', (t) async {
+    await withLook(theme('premium').look);
+    await _shot(t, tv, '26_accueil_premium', null);
+  });
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV direct premium', (t) async {
+    await withLook(theme('premium').look);
+    await _shot(t, tv, '27_direct_premium', const LiveScreen());
+  });
 }

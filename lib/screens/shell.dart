@@ -506,14 +506,14 @@ class _SideNavState extends State<_SideNav> {
           AnimatedContainer(
             duration: Look.cur.dur(220),
             width: 3,
-            height: selected && Look.cur.navIndicator == 0 ? 22 : 0,
+            height: selected && (Look.cur.navIndicator == 0 || Look.cur.navIndicator == 3) ? 22 : 0,
             decoration: BoxDecoration(color: C.navSelected, borderRadius: BorderRadius.circular(2)),
           ),
           // 66 px : rentre aussi dans un élément focusable avec bordure (76 − 4 px de marge intérieure)
           SizedBox(
             width: _SideNav.collapsed - 10,
             child: Center(
-              child: selected && Look.cur.navIndicator == 1
+              child: selected && (Look.cur.navIndicator == 1 || Look.cur.navIndicator == 3)
                   ? Container(
                       padding: const EdgeInsets.all(6),
                       decoration: BoxDecoration(

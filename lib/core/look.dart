@@ -31,7 +31,7 @@ class Look {
   final double navIcon; // taille des icônes
   final double navGap; // espace entre les entrées
   final double navWidth; // largeur une fois ouverte
-  final int navIndicator; // 0 barre, 1 fond, 2 aucun
+  final int navIndicator; // 0 barre, 1 fond, 2 aucun, 3 barre + fond
 
   // ---------------- Cartes et affiches ----------------
   final double posterScale; // taille des affiches
@@ -40,6 +40,7 @@ class Look {
   final bool cardBorder; // contour quand la carte est sélectionnée
   final bool cardShadow;
   final int focusZoom; // 0 aucun, 1 léger, 2 normal, 3 fort
+  final bool focusGlow; // fond légèrement éclairci sous l'élément sélectionné
   final bool showTitles;
   final bool showRatings;
   final bool showBadges;
@@ -58,6 +59,7 @@ class Look {
 
   // ---------------- Accueil ----------------
   final bool showBanner; // grande image du haut (TV)
+  final double bannerShade; // dégradé sombre en plus derrière les textes de la bannière (0 = origine)
   final List<String> railOrder; // ordre des rubriques
 
   const Look({
@@ -83,6 +85,7 @@ class Look {
     this.cardBorder = true,
     this.cardShadow = true,
     this.focusZoom = 2,
+    this.focusGlow = false,
     this.showTitles = true,
     this.showRatings = true,
     this.showBadges = true,
@@ -95,6 +98,7 @@ class Look {
     this.glow = true,
     this.glowIntensity = 0.45,
     this.showBanner = true,
+    this.bannerShade = 0,
     this.railOrder = defaultRailOrder,
   });
 
@@ -157,6 +161,7 @@ class Look {
     bool? cardBorder,
     bool? cardShadow,
     int? focusZoom,
+    bool? focusGlow,
     bool? showTitles,
     bool? showRatings,
     bool? showBadges,
@@ -169,6 +174,7 @@ class Look {
     bool? glow,
     double? glowIntensity,
     bool? showBanner,
+    double? bannerShade,
     List<String>? railOrder,
   }) =>
       Look(
@@ -194,6 +200,7 @@ class Look {
         cardBorder: cardBorder ?? this.cardBorder,
         cardShadow: cardShadow ?? this.cardShadow,
         focusZoom: focusZoom ?? this.focusZoom,
+        focusGlow: focusGlow ?? this.focusGlow,
         showTitles: showTitles ?? this.showTitles,
         showRatings: showRatings ?? this.showRatings,
         showBadges: showBadges ?? this.showBadges,
@@ -206,6 +213,7 @@ class Look {
         glow: glow ?? this.glow,
         glowIntensity: glowIntensity ?? this.glowIntensity,
         showBanner: showBanner ?? this.showBanner,
+        bannerShade: bannerShade ?? this.bannerShade,
         railOrder: railOrder ?? this.railOrder,
       );
 
@@ -233,6 +241,7 @@ class Look {
         'cardBorder': cardBorder,
         'cardShadow': cardShadow,
         'focusZoom': focusZoom,
+        'focusGlow': focusGlow,
         'showTitles': showTitles,
         'showRatings': showRatings,
         'showBadges': showBadges,
@@ -245,6 +254,7 @@ class Look {
         'glow': glow,
         'glowIntensity': glowIntensity,
         'showBanner': showBanner,
+        'bannerShade': bannerShade,
         'railOrder': railOrder,
       };
 
@@ -300,13 +310,14 @@ class Look {
       navIcon: n('navIcon', d.navIcon, 18, 32),
       navGap: n('navGap', d.navGap, 0, 8),
       navWidth: n('navWidth', d.navWidth, 190, 300),
-      navIndicator: i('navIndicator', d.navIndicator, 0, 2),
+      navIndicator: i('navIndicator', d.navIndicator, 0, 3),
       posterScale: n('posterScale', d.posterScale, 0.75, 1.35),
       cardGap: n('cardGap', d.cardGap, 6, 28),
       cardRadius: n('cardRadius', d.cardRadius, 0, 24),
       cardBorder: b('cardBorder', d.cardBorder),
       cardShadow: b('cardShadow', d.cardShadow),
       focusZoom: i('focusZoom', d.focusZoom, 0, 3),
+      focusGlow: b('focusGlow', d.focusGlow),
       showTitles: b('showTitles', d.showTitles),
       showRatings: b('showRatings', d.showRatings),
       showBadges: b('showBadges', d.showBadges),
@@ -319,6 +330,7 @@ class Look {
       glow: b('glow', d.glow),
       glowIntensity: n('glowIntensity', d.glowIntensity, 0.1, 0.8),
       showBanner: b('showBanner', d.showBanner),
+      bannerShade: n('bannerShade', d.bannerShade, 0, 1),
       railOrder: order,
     );
   }
@@ -467,6 +479,21 @@ Look _palette(Map<String, int> c, {Look base = const Look()}) => base.copyWith(c
 final builtInThemes = <LookTheme>[
   const LookTheme('original', 'UTOPIA ORIGINAL', Look(),
       description: "L'apparence officielle d'UTOPIA", builtIn: true),
+  LookTheme(
+      'premium',
+      'UTOPIA PREMIUM',
+      _palette({
+        'bg': 0xFF080D19, 'surface': 0xFF111B30, 'surface2': 0xFF1A2740, 'nav': 0xFF0A1120, 'navOpen': 0xFF080D19,
+        'panel': 0xFF0D1628, 'sheet': 0xF70D1628, 'card': 0xFF14213A, 'card2': 0xFF0E182C, 'tile': 0xFF1E2E4D,
+        'tile2': 0xFF132038, 'primary': 0xFF38CFFF, 'secondary': 0xFF7DE3FF, 'tertiary': 0xFF6B8CFF,
+        'focus': 0xFF38CFFF, 'navSelected': 0xFF38CFFF, 'progress': 0xFF38CFFF, 'border': 0x1F38CFFF,
+        'muted': 0xFF8FA0BC, 'bgGrad1': 0xFF0F1D38, 'bgGrad2': 0xFF080D19, 'badgeEpisode': 0xFF7DE3FF,
+      }, base: const Look(
+        bgType: 1, bgDirection: 1, bgIntensity: 0.6, posterScale: 1.1, cardGap: 18, focusZoom: 1, focusGlow: true,
+        navIndicator: 3, navGap: 3, bannerShade: 0.5, glowIntensity: 0.3,
+      )),
+      description: 'Bleu nuit, cyan électrique, finitions premium',
+      builtIn: true),
   LookTheme(
       'midnight',
       'UTOPIA MIDNIGHT',

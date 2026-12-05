@@ -233,7 +233,17 @@ class _FocusableState extends State<Focusable> {
                         ]
                       : const [],
                 ),
-                child: ClipRRect(borderRadius: BorderRadius.circular(radius), child: widget.child),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(radius),
+                  child: l.focusGlow
+                      ? DecoratedBox(
+                          position: DecorationPosition.foreground,
+                          decoration: BoxDecoration(
+                              color: focusVisible ? const Color(0x14FFFFFF) : const Color(0x00FFFFFF)),
+                          child: widget.child,
+                        )
+                      : widget.child,
+                ),
               ),
             ),
           ),

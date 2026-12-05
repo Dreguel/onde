@@ -640,7 +640,7 @@ class _SpotBackground extends StatelessWidget {
         final size = MediaQuery.sizeOf(context);
         return AnimatedSwitcher(
           // Mode léger : changement instantané (pas de fondu plein écran)
-          duration: AppState.I.lite ? Duration.zero : const Duration(milliseconds: 220),
+          duration: AppState.I.lite ? Duration.zero : Look.cur.dur(220),
           child: sp == null
               ? const SizedBox.expand()
               : Stack(
@@ -714,6 +714,19 @@ class _SpotBackground extends StatelessWidget {
                         ),
                       ),
                     ),
+                    // Dégradé sombre en plus derrière les textes (réglable, absent d'origine)
+                    if (Look.cur.bannerShade > 0)
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: [
+                              Colors.black.withValues(alpha: 0.55 * Look.cur.bannerShade),
+                              Colors.black.withValues(alpha: 0),
+                            ],
+                            stops: const [0.2, 0.7],
+                          ),
+                        ),
+                      ),
                   ],
                 ),
         );
