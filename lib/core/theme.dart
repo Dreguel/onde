@@ -1,57 +1,93 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'look.dart';
+
+/// Couleurs en vigueur, tirées de l'apparence du profil (`Look`). Lues partout dans l'appli :
+/// changer d'apparence = `C.apply(look)` puis tout reconstruire.
 class C {
-  // Fond choisi dans les réglages (« Nuit » par défaut)
   static Color bg = const Color(0xFF08080E);
   static Color surface = const Color(0xFF15151C);
   static Color surface2 = const Color(0xFF1F1F29);
-  // Couleurs du thème choisi dans les réglages (violet par défaut)
   static Color accent = const Color(0xFF8B5CF6);
   static Color accent2 = const Color(0xFF2DD4BF);
   static Color pink = const Color(0xFFEC4899);
+  static Color text = const Color(0xFFF5F5F7);
+  static Color muted = const Color(0xFF9A9AA8);
+  static Color danger = const Color(0xFFEF4444);
+  static Color disabled = const Color(0x62FFFFFF);
+  static Color focus = const Color(0xF2FFFFFF);
+  static Color button = const Color(0xFFFFFFFF);
+  static Color buttonText = const Color(0xFF000000);
+  static Color icon = const Color(0xFFFFFFFF);
+  static Color panel = const Color(0xFF101016);
+  static Color navBg = const Color(0xFF0B0B13);
+  static Color navOpen = const Color(0xFF08080E);
+  static Color navSelected = const Color(0xFF8B5CF6);
+  static Color sheet = const Color(0xF7111118);
+  static Color rowA = const Color(0xFF181824);
+  static Color rowB = const Color(0xFF111119);
+  static Color tileA = const Color(0xFF2A2A3D);
+  static Color tileB = const Color(0xFF1B1B28);
+  static Color border = const Color(0x12FFFFFF);
+  static Color divider = const Color(0x1FFFFFFF);
+  static Color progress = const Color(0xFF8B5CF6);
+  static Color toast = const Color(0xF2202030);
+  static Color badgeNew = const Color(0xFF8B5CF6);
+  static Color badgeEpisode = const Color(0xFF2DD4BF);
+  static Color badgeQuality = const Color(0xFFFFFFFF);
+  static Color rating = const Color(0xFFFFFFFF);
+  static Color watched = const Color(0xFF2DD4BF);
+  static Gradient? gradient;
 
-  static int _bgStyle = 0;
+  /// Fond des pages : transparent quand un dégradé est peint derrière chaque page.
+  static Color get scaffold => gradient == null ? bg : Colors.transparent;
 
-  // Nuances dérivées du fond choisi (panneaux, lignes de chaînes…)
-  static Color get panel => Color.lerp(bg, surface, 0.55)!;
-  static Color get navBg => Color.lerp(bg, surface, 0.25)!;
-  static Color get rowA => Color.lerp(surface, surface2, 0.4)!;
-  static Color get rowB => Color.lerp(bg, surface, 0.6)!;
-  static Color get tileA => Color.lerp(surface2, Colors.white, 0.07)!;
-  static Color get tileB => Color.lerp(surface, surface2, 0.6)!;
-
-  static void applyTheme(int i) {
-    final t = appThemes[i.clamp(0, appThemes.length - 1)];
-    accent = t.a;
-    accent2 = t.b;
-    pink = t.c;
-    _applyBackground();
+  static void apply(Look l) {
+    Look.cur = l;
+    bg = l.c('bg');
+    surface = l.c('surface');
+    surface2 = l.c('surface2');
+    accent = l.c('primary');
+    accent2 = l.c('secondary');
+    pink = l.c('tertiary');
+    text = l.c('text');
+    // Contraste : rapproche les textes secondaires des textes principaux
+    muted = Color.lerp(l.c('muted'), text, l.contrast * 0.65)!;
+    danger = l.c('error');
+    disabled = l.c('disabled');
+    focus = l.c('focus');
+    button = l.c('button');
+    buttonText = l.c('buttonText');
+    icon = l.c('icon');
+    panel = l.c('panel');
+    navBg = l.c('nav');
+    navOpen = l.c('navOpen');
+    navSelected = l.c('navSelected');
+    final sh = l.c('sheet');
+    sheet = sh.withValues(alpha: sh.a * l.panelOpacity);
+    rowA = l.c('card');
+    rowB = l.c('card2');
+    tileA = l.c('tile');
+    tileB = l.c('tile2');
+    border = l.c('border');
+    divider = l.c('divider');
+    progress = l.c('progress');
+    toast = l.c('toast');
+    badgeNew = l.c('badgeNew');
+    badgeEpisode = l.c('badgeEpisode');
+    badgeQuality = l.c('badgeQuality');
+    rating = l.c('rating');
+    watched = l.c('watched');
+    gradient = l.backgroundGradient;
   }
 
-  static void applyBackground(int i) {
-    _bgStyle = i;
-    _applyBackground();
-  }
-
-  static void _applyBackground() {
-    final b = appBackgrounds[_bgStyle.clamp(0, appBackgrounds.length - 1)];
-    if (b.tinted) {
-      // Fond légèrement teinté de la couleur du thème
-      bg = Color.alphaBlend(accent.withValues(alpha: 0.07), b.bg);
-      surface = Color.alphaBlend(accent.withValues(alpha: 0.09), b.surface);
-      surface2 = Color.alphaBlend(accent.withValues(alpha: 0.11), b.surface2);
-    } else {
-      bg = b.bg;
-      surface = b.surface;
-      surface2 = b.surface2;
-    }
-  }
-  static const text = Color(0xFFF5F5F7);
-  static const muted = Color(0xFF9A9AA8);
-  static const danger = Color(0xFFEF4444);
+  /// Texte lisible (noir ou blanc) sur une couleur de fond donnée.
+  static Color on(Color bg) => bg.computeLuminance() > 0.45 ? Colors.black : Colors.white;
 }
 
+/// Anciennes apparences (avant le centre de personnalisation) : servent seulement à reprendre
+/// les choix déjà faits par un profil.
 class AppTheme {
   final String name;
   final Color a, b, c;
@@ -111,32 +147,53 @@ void rebuildEverything() {
 
 /// Transition d'écran : zoom habituel, mais en mode léger l'écran apparaît / disparaît d'un coup
 /// (le zoom oblige les petites box à recopier tout l'écran à chaque image → à-coup à l'ouverture).
+/// Transition d'écran : zoom habituel, mais en mode léger (ou animations coupées) l'écran
+/// apparaît / disparaît d'un coup. Peint aussi le dégradé d'arrière-plan derrière chaque page
+/// quand le profil en a choisi un.
 class FastPageTransitions extends PageTransitionsBuilder {
-  const FastPageTransitions();
+  final bool ios;
+  const FastPageTransitions({this.ios = false});
 
   static bool Function() isLite = () => false;
   static const _zoom = ZoomPageTransitionsBuilder();
+  static const _cupertino = CupertinoPageTransitionsBuilder();
   static const _in = Threshold(0.0);
   static const _out = Threshold(0.999);
 
   @override
   Widget buildTransitions<T>(PageRoute<T> route, BuildContext context, Animation<double> animation,
       Animation<double> secondaryAnimation, Widget child) {
-    if (!isLite()) return _zoom.buildTransitions(route, context, animation, secondaryAnimation, child);
-    return FadeTransition(
-      opacity: CurvedAnimation(parent: animation, curve: _in, reverseCurve: _out),
-      child: child,
-    );
+    final g = C.gradient;
+    final page = g == null ? child : DecoratedBox(decoration: BoxDecoration(gradient: g), child: child);
+    final l = Look.cur;
+    if (isLite() || !l.animations) {
+      return FadeTransition(
+        opacity: CurvedAnimation(parent: animation, curve: _in, reverseCurve: _out),
+        child: page,
+      );
+    }
+    // Transitions rapides : l'animation se termine plus tôt
+    final a = l.speed == 0 ? CurvedAnimation(parent: animation, curve: const Interval(0, 0.6)) : animation;
+    final b = l.speed == 0 ? CurvedAnimation(parent: secondaryAnimation, curve: const Interval(0, 0.6)) : secondaryAnimation;
+    return (ios ? _cupertino : _zoom).buildTransitions(route, context, a, b, page);
   }
 }
 
 ThemeData buildTheme() {
-  final base = ThemeData(brightness: Brightness.dark, useMaterial3: true, fontFamily: 'Inter');
+  final l = Look.cur;
+  final font = l.fontFamily;
+  final base = ThemeData(brightness: Brightness.dark, useMaterial3: true, fontFamily: font);
+  // Les réglages seulement touchés par l'utilisateur sont appliqués : UTOPIA ORIGINAL garde
+  // exactement les valeurs Flutter d'origine pour tout le reste.
   return base.copyWith(
-    pageTransitionsTheme: const PageTransitionsTheme(builders: {
-      TargetPlatform.android: FastPageTransitions(),
-      TargetPlatform.linux: FastPageTransitions(),
+    pageTransitionsTheme: PageTransitionsTheme(builders: {
+      TargetPlatform.android: const FastPageTransitions(),
+      TargetPlatform.linux: const FastPageTransitions(),
+      if (C.gradient != null || !l.animations) TargetPlatform.iOS: const FastPageTransitions(ios: true),
     }),
+    iconTheme: l.isSet('icon') ? base.iconTheme.copyWith(color: C.icon) : null,
+    dividerColor: l.isSet('divider') ? C.divider : null,
+    disabledColor: l.isSet('disabled') ? C.disabled : null,
     listTileTheme: const ListTileThemeData(
       iconColor: Colors.white,
       selectedColor: Colors.white,
@@ -148,16 +205,16 @@ ThemeData buildTheme() {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
-        textStyle: const TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w700),
+        backgroundColor: C.button,
+        foregroundColor: C.buttonText,
+        textStyle: TextStyle(fontFamily: font, fontWeight: FontWeight.w700),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
         foregroundColor: Colors.white,
-        textStyle: const TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w600),
+        textStyle: TextStyle(fontFamily: font, fontWeight: FontWeight.w600),
       ),
     ),
     bottomSheetTheme: BottomSheetThemeData(
@@ -165,7 +222,7 @@ ThemeData buildTheme() {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
       dragHandleColor: Colors.white24,
     ),
-    scaffoldBackgroundColor: C.bg,
+    scaffoldBackgroundColor: C.scaffold,
     colorScheme: ColorScheme.dark(
       primary: C.accent,
       secondary: C.accent2,
@@ -174,7 +231,7 @@ ThemeData buildTheme() {
     ),
     focusColor: Colors.white24,
     splashFactory: InkRipple.splashFactory,
-    textTheme: base.textTheme.apply(bodyColor: C.text, displayColor: C.text, fontFamily: 'Inter'),
+    textTheme: base.textTheme.apply(bodyColor: C.text, displayColor: C.text, fontFamily: font),
     appBarTheme: const AppBarTheme(backgroundColor: Colors.transparent, elevation: 0),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
@@ -184,20 +241,20 @@ ThemeData buildTheme() {
         borderRadius: BorderRadius.circular(12),
         borderSide: BorderSide(color: C.accent, width: 2),
       ),
-      labelStyle: const TextStyle(color: C.muted),
+      labelStyle: TextStyle(color: C.muted),
     ),
     dialogTheme: DialogThemeData(
       backgroundColor: C.surface,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      titleTextStyle: const TextStyle(fontFamily: 'Inter', fontSize: 20, fontWeight: FontWeight.w800, color: C.text),
+      titleTextStyle: TextStyle(fontFamily: font, fontSize: 20, fontWeight: FontWeight.w800, color: C.text),
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
-      backgroundColor: const Color(0xF2202030),
+      backgroundColor: C.toast,
       elevation: 0,
       insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: const BorderSide(color: Color(0x1FFFFFFF))),
-      contentTextStyle: const TextStyle(fontFamily: 'Inter', color: C.text, fontWeight: FontWeight.w600),
+      contentTextStyle: TextStyle(fontFamily: font, color: C.text, fontWeight: FontWeight.w600),
     ),
   );
 }

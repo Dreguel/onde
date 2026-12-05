@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:onde/core/app_state.dart';
 import 'package:onde/core/models.dart';
+import 'package:onde/core/look.dart';
 import 'package:onde/core/sports.dart';
 import 'package:onde/core/theme.dart';
 import 'package:onde/main.dart';
@@ -109,6 +110,49 @@ void main() {
     expect(packs[1].countries, ['France', 'Autres pays']);
     expect(isCanalPlus('|FR| Canal Plus ᴴᴰ'), isTrue);
     expect(isCanalPlus('CANAL+ SÉRIES'), isFalse);
+  });
+
+  test('apparence : UTOPIA ORIGINAL = valeurs d\'origine, code de partage aller-retour', () {
+    const o = Look();
+    C.apply(o);
+    expect(C.bg, const Color(0xFF08080E));
+    expect(C.accent, const Color(0xFF8B5CF6));
+    expect(C.muted, const Color(0xFF9A9AA8));
+    expect(C.panel, const Color(0xFF101016));
+    expect(C.progress, C.accent); // « Auto » suit la couleur principale
+    expect(C.gradient, isNull);
+    final t = builtInThemes.firstWhere((t) => t.id == 'neon').look.copyWith(navStyle: 3, cardRadius: 4);
+    final back = Look.fromShareCode(t.shareCode())!;
+    expect(back.sameAs(t), isTrue);
+    expect(Look.fromShareCode('n\'importe quoi'), isNull);
+    // Valeurs absurdes : ramenées dans les limites
+    expect(Look.fromJson({'radius': 99, 'navStyle': -4}).radius, 2);
+    expect(builtInThemes.first.name, 'UTOPIA ORIGINAL');
+    expect(builtInThemes.first.look.sameAs(const Look()), isTrue);
+  });
+
+  testWidgets('apparence propre à chaque profil', (tester) async {
+    final s = AppState.I;
+    final p0 = s.profile;
+    final crimson = builtInThemes.firstWhere((t) => t.id == 'crimson').look;
+    await s.applyLook(crimson, 'UTOPIA CRIMSON');
+    expect(C.accent, const Color(0xFFE11D48));
+    final p2 = await s.addProfile('Test look', 0, false);
+    await s.selectProfile(p2);
+    expect(C.accent, const Color(0xFF8B5CF6)); // nouveau profil : UTOPIA ORIGINAL
+    // Aperçu puis annulation : rien n'est enregistré
+    s.previewLook(crimson);
+    expect(C.accent, const Color(0xFFE11D48));
+    s.cancelLookDraft();
+    expect(C.accent, const Color(0xFF8B5CF6));
+    await s.saveUserTheme('Mon thème', crimson.copyWith(cardRadius: 2));
+    expect(s.userThemes.map((t) => t.name), ['Mon thème']);
+    await s.selectProfile(p0);
+    expect(C.accent, const Color(0xFFE11D48));
+    expect(s.userThemes, isEmpty); // thèmes personnels du profil 1 seulement
+    await s.applyLook(const Look(), 'UTOPIA ORIGINAL');
+    await s.deleteProfile(p2);
+    expect(C.accent, const Color(0xFF8B5CF6));
   });
 
   test('le filtre adulte masque la catégorie XXX', () {

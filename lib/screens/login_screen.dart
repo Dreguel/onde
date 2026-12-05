@@ -87,7 +87,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     const SizedBox(height: 14),
                     const _Logo(),
                     const SizedBox(height: 8),
-                    const Text('Ta TV, tes films, tes séries.',
+                    Text('Ta TV, tes films, tes séries.',
                         textAlign: TextAlign.center, style: TextStyle(color: C.muted)),
                     const SizedBox(height: 32),
                     if (!_showForm) ...[
@@ -115,13 +115,13 @@ class _LoginScreenState extends State<LoginScreen> {
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
                                         Text(accounts[i].name, style: const TextStyle(fontWeight: FontWeight.w700)),
-                                        Text(accounts[i].username, style: const TextStyle(color: C.muted, fontSize: 13)),
+                                        Text(accounts[i].username, style: TextStyle(color: C.muted, fontSize: 13)),
                                       ],
                                     ),
                                   ),
                                   IconButton(
                                     tooltip: 'Supprimer',
-                                    icon: const Icon(Icons.delete_outline, color: C.muted),
+                                    icon: Icon(Icons.delete_outline, color: C.muted),
                                     onPressed: () async {
                                       await AppState.I.removeAccount(accounts[i]);
                                       setState(() => _showForm = AppState.I.accounts.isEmpty);
@@ -202,7 +202,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     if (_error != null)
                       Padding(
                         padding: const EdgeInsets.only(top: 16),
-                        child: Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: C.danger)),
+                        child: Text(_error!, textAlign: TextAlign.center, style: TextStyle(color: C.danger)),
                       ),
                   ],
                 ),

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'dart:async';
 
 import '../core/app_state.dart';
+import '../core/look.dart';
 import '../core/backup.dart';
 import '../core/epg_cache.dart';
 import '../core/launcher.dart';
@@ -142,7 +143,7 @@ class _ShellState extends State<Shell> {
   void _push(Widget page, String title) {
     Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => Scaffold(
-        appBar: AppBar(title: Text(title), backgroundColor: C.bg),
+        appBar: AppBar(title: Text(title), backgroundColor: C.scaffold),
         body: page,
       ),
     ));
@@ -175,7 +176,7 @@ class _ShellState extends State<Shell> {
               body: Stack(
                 children: [
                   Padding(
-                    padding: const EdgeInsets.only(left: _SideNav.collapsed),
+                    padding: EdgeInsets.only(left: _SideNav.contentInset),
                     child: Focus(focusNode: _content, child: body),
                   ),
                   // Menu ouvert : voile dégradé sur le contenu (comme Netflix)
@@ -304,8 +305,12 @@ class _ShellState extends State<Shell> {
 
 /// Menu latéral pour la TV : colonne d'icônes qui s'élargit quand on y navigue.
 class _SideNav extends StatefulWidget {
-  static const double collapsed = 76;
-  static const double expanded = 230;
+  // Dimensions selon Navigation (Personnalisation) : classique 76, compacte 64, toujours ouverte
+  static double get collapsed => Look.cur.navStyle == 1 ? 64 : 76;
+  static double get expanded => Look.cur.navWidth;
+
+  /// Marge à gauche du contenu : le menu fermé, ou ouvert en permanence (style « toujours ouvert »).
+  static double get contentInset => Look.cur.navStyle == 3 ? expanded : collapsed;
 
   final int selected;
   final ValueChanged<int> onSelect;
@@ -409,7 +414,8 @@ class _SideNavState extends State<_SideNav> {
       });
     }
     setState(() => open = f);
-    _SideNav.isOpen.value = f;
+    // Voile sur le contenu seulement quand le menu s'ouvre par-dessus
+    _SideNav.isOpen.value = f && Look.cur.navStyle <= 1;
   }
 
   /// Flèches gérées à la main dans le menu : sinon la TV pouvait « sauter » dans
@@ -489,19 +495,34 @@ class _SideNavState extends State<_SideNav> {
   // Écran peu haut (TV en 960×540) : lignes un peu plus serrées pour que tout tienne
   bool _tight = false;
 
+  /// Libellés visibles : selon le style (icônes seules = jamais, toujours ouvert = toujours).
+  bool get _shown => switch (Look.cur.navStyle) { 2 => false, 3 => true, _ => open };
+
   Widget _row({required Widget leading, required Widget label, bool selected = false}) {
     return SizedBox(
       height: _tight ? 40 : 46,
       child: Row(
         children: [
           AnimatedContainer(
-            duration: const Duration(milliseconds: 220),
+            duration: Look.cur.dur(220),
             width: 3,
-            height: selected ? 22 : 0,
-            decoration: BoxDecoration(color: C.accent, borderRadius: BorderRadius.circular(2)),
+            height: selected && Look.cur.navIndicator == 0 ? 22 : 0,
+            decoration: BoxDecoration(color: C.navSelected, borderRadius: BorderRadius.circular(2)),
           ),
           // 66 px : rentre aussi dans un élément focusable avec bordure (76 − 4 px de marge intérieure)
-          SizedBox(width: _SideNav.collapsed - 10, child: Center(child: leading)),
+          SizedBox(
+            width: _SideNav.collapsed - 10,
+            child: Center(
+              child: selected && Look.cur.navIndicator == 1
+                  ? Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                          color: C.navSelected.withValues(alpha: 0.28), borderRadius: BorderRadius.circular(10 * Look.cur.radius)),
+                      child: leading,
+                    )
+                  : leading,
+            ),
+          ),
           // Le libellé est mis en page sur 200 px puis découpé : la ligne garde la largeur réelle du menu
           Expanded(
             child: ClipRect(
@@ -510,8 +531,8 @@ class _SideNavState extends State<_SideNav> {
                 minWidth: 0,
                 maxWidth: 200,
                 child: AnimatedOpacity(
-                  opacity: open ? 1 : 0,
-                  duration: const Duration(milliseconds: 180),
+                  opacity: _shown ? 1 : 0,
+                  duration: Look.cur.dur(180),
                   child: Align(alignment: Alignment.centerLeft, child: label),
                 ),
               ),
@@ -531,13 +552,13 @@ class _SideNavState extends State<_SideNav> {
       onFocusChange: _onFocusChange,
       onKeyEvent: _onKey,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 260),
+        duration: Look.cur.dur(260),
         curve: Curves.easeOutCubic,
-        width: open ? _SideNav.expanded : _SideNav.collapsed,
+        width: _shown ? _SideNav.expanded : _SideNav.collapsed,
         decoration: BoxDecoration(
           gradient: LinearGradient(
-            colors: open
-                ? [C.bg, C.bg.withAlpha(0xF5)]
+            colors: _shown && Look.cur.navStyle != 3
+                ? [C.navOpen, C.navOpen.withAlpha(0xF5)]
                 : [C.navBg, C.navBg],
           ),
         ),
@@ -574,7 +595,7 @@ class _SideNavState extends State<_SideNav> {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-                            const Text('Changer de profil', style: TextStyle(color: C.muted, fontSize: 11.5)),
+                            Text('Changer de profil', style: TextStyle(color: C.muted, fontSize: 11.5)),
                           ],
                         ),
                       ),
@@ -582,7 +603,7 @@ class _SideNavState extends State<_SideNav> {
                     const SizedBox(height: 8),
                     for (var i = 0; i < _items.length; i++)
                       Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 2),
+                        padding: EdgeInsets.symmetric(vertical: Look.cur.navGap),
                         child: _NavButton(
                           key: ValueKey('nav-$i'),
                           focusNode: _itemNodes[i],
@@ -590,7 +611,7 @@ class _SideNavState extends State<_SideNav> {
                           child: _row(
                             selected: i == widget.selected,
                             leading: Icon(i == widget.selected ? _items[i].iconOn : _items[i].icon,
-                                size: 25, color: i == widget.selected ? Colors.white : C.muted),
+                                size: Look.cur.navIcon + 1, color: i == widget.selected ? Colors.white : C.muted),
                             label: Text(
                               _items[i].label,
                               style: TextStyle(
@@ -604,13 +625,13 @@ class _SideNavState extends State<_SideNav> {
                       ),
                     // Apparence rapide (couleur, fond, taille) sans passer par les réglages
                     Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      padding: EdgeInsets.symmetric(vertical: Look.cur.navGap),
                       child: _NavButton(
                         key: const ValueKey('nav-look'),
                         focusNode: _lookNode,
                         onTap: () => showLookPanel(context),
                         child: _row(
-                          leading: const Icon(Icons.palette_outlined, size: 24, color: C.muted),
+                          leading: Icon(Icons.palette_outlined, size: Look.cur.navIcon, color: C.muted),
                           label: const Text('Apparence',
                               style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: Color(0xFFC9C9D6))),
                         ),
@@ -620,7 +641,7 @@ class _SideNavState extends State<_SideNav> {
                     if (s.refreshing)
                       _row(
                         leading: const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
-                        label: const Text('Mise à jour…', style: TextStyle(color: C.muted, fontSize: 12)),
+                        label: Text('Mise à jour…', style: TextStyle(color: C.muted, fontSize: 12)),
                       ),
                     const SizedBox(height: 16),
                   ],
@@ -662,10 +683,10 @@ class _NavButtonState extends State<_NavButton> {
         onTap: widget.onTap,
         behavior: HitTestBehavior.opaque,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
+          duration: Look.cur.dur(160),
           decoration: BoxDecoration(
             color: focused ? Colors.white.withValues(alpha: 0.14) : Colors.transparent,
-            borderRadius: const BorderRadius.horizontal(right: Radius.circular(12)),
+            borderRadius: BorderRadius.horizontal(right: Radius.circular(12 * Look.cur.radius)),
           ),
           child: widget.child,
         ),
@@ -679,7 +700,7 @@ class _Loading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Center(
+    return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -709,9 +730,9 @@ class _LoadError extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.cloud_off_rounded, size: 52, color: C.muted),
+            Icon(Icons.cloud_off_rounded, size: 52, color: C.muted),
             const SizedBox(height: 12),
-            Text(error, textAlign: TextAlign.center, style: const TextStyle(color: C.muted)),
+            Text(error, textAlign: TextAlign.center, style: TextStyle(color: C.muted)),
             const SizedBox(height: 18),
             Wrap(
               spacing: 10,

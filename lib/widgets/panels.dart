@@ -119,7 +119,7 @@ class _Panel extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
                     child: Text(subtitle,
-                        maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: C.muted, fontSize: 13)),
+                        maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: C.muted, fontSize: 13)),
                   ),
               ],
             ),
@@ -127,7 +127,7 @@ class _Panel extends StatelessWidget {
           IconButton(
             tooltip: 'Fermer',
             onPressed: () => Navigator.of(context).pop(),
-            icon: const Icon(Icons.close_rounded, color: C.muted),
+            icon: Icon(Icons.close_rounded, color: C.muted),
           ),
         ],
       ),
@@ -152,7 +152,7 @@ class _Panel extends StatelessWidget {
           );
 
     final panel = Material(
-      color: const Color(0xF7111118),
+      color: C.sheet,
       child: SafeArea(
         left: !side,
         child: Column(
@@ -184,8 +184,8 @@ class _Panel extends StatelessWidget {
           width: w,
           height: size.height,
           child: DecoratedBox(
-            decoration: const BoxDecoration(
-              border: Border(left: BorderSide(color: Color(0x1FFFFFFF))),
+            decoration: BoxDecoration(
+              border: Border(left: BorderSide(color: C.divider)),
             ),
             child: panel,
           ),
@@ -353,7 +353,7 @@ class _PickPanelState extends State<_PickPanel> {
     final ql = q.toLowerCase();
     final list = q.isEmpty ? widget.items : widget.items.where((e) => e.value.toLowerCase().contains(ql)).toList();
     final content = Material(
-      color: const Color(0xF7111118),
+      color: C.sheet,
       child: SafeArea(
         left: !widget.side,
         child: Column(
@@ -379,7 +379,7 @@ class _PickPanelState extends State<_PickPanel> {
                   IconButton(
                     tooltip: 'Fermer',
                     onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close_rounded, color: C.muted),
+                    icon: Icon(Icons.close_rounded, color: C.muted),
                   ),
                 ],
               ),
@@ -425,7 +425,7 @@ class _PickPanelState extends State<_PickPanel> {
           width: (size.width * 0.42).clamp(340.0, 460.0),
           height: size.height,
           child: DecoratedBox(
-            decoration: const BoxDecoration(border: Border(left: BorderSide(color: Color(0x1FFFFFFF)))),
+            decoration: BoxDecoration(border: Border(left: BorderSide(color: C.divider))),
             child: content,
           ),
         ),

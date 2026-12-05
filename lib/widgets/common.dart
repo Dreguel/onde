@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../core/app_state.dart';
 import '../core/badges.dart';
+import '../core/look.dart';
 import '../core/theme.dart';
 import 'panels.dart';
 
@@ -44,6 +45,8 @@ class Focusable extends StatefulWidget {
   final bool showBorder;
   /// Où placer l'élément quand il prend le focus (0 = en haut/à gauche, 0.5 = centré).
   final double scrollAlignment;
+  /// Carte de film / série / chaîne : arrondi, contour et ombre suivent « Cartes et affiches ».
+  final bool card;
 
   const Focusable({
     super.key,
@@ -57,6 +60,7 @@ class Focusable extends StatefulWidget {
     this.onFocus,
     this.showBorder = true,
     this.scrollAlignment = 0.5,
+    this.card = false,
   });
 
   /// Dernier élément marqué « focus par défaut » : là où le menu TV envoie le focus en arrivant sur une page.
@@ -152,7 +156,12 @@ class _FocusableState extends State<Focusable> {
   Widget build(BuildContext context) {
     // Au doigt, pas de contour de focus (seulement à la télécommande / au clavier)
     final focusVisible = _focused && FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
-    final scale = _pressed ? 0.95 : (focusVisible ? widget.focusScale : 1.0);
+    final l = Look.cur;
+    final scale = _pressed ? 0.95 : (focusVisible ? l.zoom(widget.focusScale) : 1.0);
+    // Arrondi : celui des cartes (Cartes et affiches) ou celui de l'interface (× réglage)
+    final radius = widget.card ? l.cardRadius * widget.radius / 12 : widget.radius * l.radius;
+    final showBorder = widget.showBorder && (!widget.card || l.cardBorder);
+    final shadow = !AppState.I.lite && (!widget.card || l.cardShadow) ? l.shadows : 0.0;
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,
@@ -175,7 +184,7 @@ class _FocusableState extends State<Focusable> {
             final rapid = now.difference(Focusable._lastMove) < const Duration(milliseconds: 170);
             Focusable._lastMove = now;
             // Navigation rapide : on saute directement (comme Netflix) ; sinon petit glissement court
-            final d = rapid ? Duration.zero : const Duration(milliseconds: 170);
+            final d = rapid ? Duration.zero : Look.cur.dur(170);
             final pos = NearestScrollOnly.of(context) ? Scrollable.maybeOf(context)?.position : null;
             final ro = context.findRenderObject();
             if (pos != null && ro != null) {
@@ -204,24 +213,27 @@ class _FocusableState extends State<Focusable> {
                   },
             child: AnimatedScale(
               scale: scale,
-              duration: Duration(milliseconds: _pressed ? 80 : 150),
+              duration: l.dur(_pressed ? 80 : 150),
               curve: Curves.easeOutCubic,
               child: AnimatedContainer(
-                duration: const Duration(milliseconds: 120),
+                duration: l.dur(120),
                 curve: Curves.easeOut,
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(widget.radius + 2),
+                  borderRadius: BorderRadius.circular(radius + 2),
                   border: Border.all(
-                    color: focusVisible && widget.showBorder
-                        ? (AppState.I.focusAccent ? C.accent : Colors.white.withValues(alpha: 0.95))
-                        : Colors.transparent,
-                    width: 2,
+                    color: focusVisible && showBorder ? C.focus : Colors.transparent,
+                    width: l.borderWidth,
                   ),
-                  boxShadow: focusVisible && !AppState.I.lite
-                      ? const [BoxShadow(color: Color(0x8C000000), blurRadius: 14, offset: Offset(0, 6))]
+                  boxShadow: focusVisible && shadow > 0
+                      ? [
+                          BoxShadow(
+                              color: Color.fromARGB((0x8C * shadow).round().clamp(0, 255), 0, 0, 0),
+                              blurRadius: 14 * (shadow < 1 ? 1 : shadow),
+                              offset: const Offset(0, 6)),
+                        ]
                       : const [],
                 ),
-                child: ClipRRect(borderRadius: BorderRadius.circular(widget.radius), child: widget.child),
+                child: ClipRRect(borderRadius: BorderRadius.circular(radius), child: widget.child),
               ),
             ),
           ),
@@ -371,14 +383,23 @@ class AmbientBackground extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // Mode léger : pas de fond d'ambiance (moins de travail pour le GPU des petites box)
-    if (image.isEmpty || AppState.I.lite) return const SizedBox.shrink();
+    final l = Look.cur;
+    if (image.isEmpty || AppState.I.lite || !l.glow) return const SizedBox.shrink();
+    // Intensité réglable (Animations et effets) ; 0,45 = origine
+    final o = l.glowIntensity == 0.45 ? opacity : (opacity * l.glowIntensity / 0.45).clamp(0.05, 1.0);
     return IgnorePointer(
-      child: RepaintBoundary(child: NetImage(image, cacheWidth: 48, fit: BoxFit.cover, opacity: opacity)),
+      child: RepaintBoundary(child: NetImage(image, cacheWidth: 48, fit: BoxFit.cover, opacity: o)),
     );
   }
 }
 
-const _sectionStyle = TextStyle(fontSize: 19, fontWeight: FontWeight.w800, letterSpacing: -0.3);
+/// Style des titres de rubriques (Typographie : graisse, majuscules).
+TextStyle get sectionStyle => TextStyle(
+    fontSize: Look.cur.titleCaps ? 16 : 19,
+    fontWeight: Look.cur.sectionWeight,
+    letterSpacing: Look.cur.titleCaps ? 1.2 : -0.3);
+
+String sectionText(String t) => Look.cur.titleCaps ? t.toUpperCase() : t;
 
 class SectionTitle extends StatelessWidget {
   final String text;
@@ -387,12 +408,15 @@ class SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: padding,
-        child: Text(text, style: _sectionStyle),
+        padding: Look.cur.density == 1
+            ? padding
+            : EdgeInsets.fromLTRB(padding.left * Look.cur.density, padding.top * Look.cur.density, padding.right,
+                padding.bottom * Look.cur.density),
+        child: Text(sectionText(text), style: sectionStyle),
       );
 }
 
-double posterWidth(BuildContext context) => isWide(context) ? 136 : 112;
+double posterWidth(BuildContext context) => (isWide(context) ? 136 : 112) * Look.cur.posterScale;
 
 /// Petit badge en « verre » posé sur une image.
 class GlassBadge extends StatelessWidget {
@@ -463,20 +487,25 @@ class PosterCard extends StatelessWidget {
               autofocus: autofocus,
               scrollAlignment: scrollAlignment,
               radius: 12,
+              card: true,
               child: AspectRatio(
                 aspectRatio: 2 / 3,
                 child: DecoratedBox(
                   position: DecorationPosition.foreground,
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
+                    borderRadius: BorderRadius.circular(Look.cur.cardRadius),
+                    border: Border.all(color: C.border),
                   ),
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
                       NetImage(image, label: title, cacheWidth: 360),
-                      if (badge.isNotEmpty)
-                        Positioned(top: 7, right: 7, child: GlassBadge(child: Text(badge))),
+                      if (badge.isNotEmpty && (Look.cur.showRatings || !badge.startsWith('★')))
+                        Positioned(
+                            top: 7,
+                            right: 7,
+                            child: GlassBadge(
+                                child: Text(badge, style: badge.startsWith('★') ? TextStyle(color: C.rating) : null))),
                       if (tag != null)
                         Positioned(
                           left: 0,
@@ -496,7 +525,7 @@ class PosterCard extends StatelessWidget {
                         Positioned(
                           left: 7,
                           top: 7,
-                          child: GlassBadge(child: Icon(Icons.check_rounded, size: 13, color: C.accent2)),
+                          child: GlassBadge(child: Icon(Icons.check_rounded, size: 13, color: C.watched)),
                         ),
                       if (progress != null && progress! > 0)
                         Positioned(
@@ -509,7 +538,7 @@ class PosterCard extends StatelessWidget {
                               value: progress,
                               minHeight: 3,
                               backgroundColor: Colors.white24,
-                              color: C.accent,
+                              color: C.progress,
                             ),
                           ),
                         ),
@@ -518,7 +547,8 @@ class PosterCard extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(height: 7),
+            if (Look.cur.showTitles) const SizedBox(height: 7),
+            if (Look.cur.showTitles)
             Flexible(
               child: Text(title,
                   maxLines: 2,
@@ -582,6 +612,7 @@ class WideCard extends StatelessWidget {
           autofocus: autofocus,
           scrollAlignment: scrollAlignment,
           radius: 12,
+          card: true,
           child: AspectRatio(
             aspectRatio: 16 / 9,
             child: Stack(
@@ -661,7 +692,7 @@ class WideCard extends StatelessWidget {
                         value: progress,
                         minHeight: 3,
                         backgroundColor: Colors.white24,
-                        color: C.accent,
+                        color: C.progress,
                       ),
                     ),
                   ),
@@ -684,6 +715,8 @@ class Rail extends StatelessWidget {
   final String? actionLabel;
   final VoidCallback? onAction;
   final FocusNode? actionNode;
+  /// Rubrique de l'accueil à laquelle appartient la ligne (pour l'ordre choisi par l'utilisateur).
+  final String group;
 
   const Rail({
     super.key,
@@ -695,6 +728,7 @@ class Rail extends StatelessWidget {
     this.actionLabel,
     this.onAction,
     this.actionNode,
+    this.group = '',
   });
 
   @override
@@ -707,10 +741,10 @@ class Rail extends StatelessWidget {
           SectionTitle(title)
         else
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 14, 14, 2),
+            padding: EdgeInsets.fromLTRB(20 * Look.cur.density, 14 * Look.cur.density, 14, 2),
             child: Row(
               children: [
-                Expanded(child: Text(title, style: _sectionStyle)),
+                Expanded(child: Text(sectionText(title), style: sectionStyle)),
                 Focusable(
                   focusNode: actionNode,
                   onTap: onAction,
@@ -722,7 +756,7 @@ class Rail extends StatelessWidget {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(Icons.tune_rounded, size: 16, color: C.muted),
+                        Icon(Icons.tune_rounded, size: 16, color: C.muted),
                         const SizedBox(width: 6),
                         Text(actionLabel!, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                       ],
@@ -739,9 +773,9 @@ class Rail extends StatelessWidget {
             clipBehavior: Clip.none,
             // Prépare quelques cartes d'avance : les images sont déjà prêtes quand on avance
             cacheExtent: 640,
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+            padding: EdgeInsets.symmetric(horizontal: 20 * Look.cur.density, vertical: 8),
             itemCount: count,
-            separatorBuilder: (_, __) => const SizedBox(width: 14),
+            separatorBuilder: (_, __) => SizedBox(width: Look.cur.cardGap),
             itemBuilder: builder,
           ),
         ),
@@ -777,13 +811,13 @@ class PillButton extends StatelessWidget {
       focusScale: 1.06,
       child: Container(
         padding: EdgeInsets.symmetric(horizontal: expand ? 10 : 20, vertical: 12),
-        color: primary ? Colors.white : Colors.white.withValues(alpha: 0.14),
+        color: primary ? C.button : Colors.white.withValues(alpha: 0.14),
         child: Row(
           mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             if (icon != null) ...[
-              Icon(icon, color: primary ? Colors.black : Colors.white, size: 22),
+              Icon(icon, color: primary ? C.buttonText : Colors.white, size: 22),
               const SizedBox(width: 8),
             ],
             Flexible(
@@ -793,7 +827,7 @@ class PillButton extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                color: primary ? Colors.black : Colors.white,
+                color: primary ? C.buttonText : Colors.white,
                 fontWeight: FontWeight.w700,
                 fontSize: 15,
                 letterSpacing: -0.1,
@@ -861,7 +895,7 @@ class EmptyState extends StatelessWidget {
             children: [
               Icon(icon, size: 48, color: C.muted),
               const SizedBox(height: 12),
-              Text(text, textAlign: TextAlign.center, style: const TextStyle(color: C.muted)),
+              Text(text, textAlign: TextAlign.center, style: TextStyle(color: C.muted)),
             ],
           ),
         ),

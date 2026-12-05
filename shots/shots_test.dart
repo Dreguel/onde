@@ -11,6 +11,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:onde/core/app_state.dart';
+import 'package:onde/core/look.dart';
+import 'package:onde/screens/look_center.dart';
 import 'package:onde/core/theme.dart';
 import 'package:onde/main.dart';
 import 'package:onde/screens/catalog_screen.dart';
@@ -258,39 +260,63 @@ void main() {
         await t.tap(find.text('Ajouter'));
         await t.pump(const Duration(milliseconds: 500));
       }));
-  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV accueil bleu nuit + grand', (t) async {
-    await AppState.I.setBackground(2);
-    await AppState.I.setUiSize(2);
-    await AppState.I.setFocusColor(1);
-    addTearDown(() async {
-      await AppState.I.setBackground(0);
-      await AppState.I.setUiSize(0);
-      await AppState.I.setFocusColor(0);
-    });
-    await _shot(t, tv, '18_accueil_bleu_grand', null);
+  // ---- Personnalisation ----
+  Future<void> withLook(Look l) async {
+    await AppState.I.applyLook(l, 'test');
+    addTearDown(() => AppState.I.applyLook(const Look(), 'UTOPIA ORIGINAL'));
+  }
+
+  LookTheme theme(String id) => builtInThemes.firstWhere((t) => t.id == id);
+
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV accueil ocean + grand', (t) async {
+    await withLook(theme('ocean').look.copyWith(uiSize: 2));
+    await _shot(t, tv, '18_accueil_ocean_grand', null);
   });
-  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'Téléphone accueil noir + grand', (t) async {
-    await AppState.I.setBackground(1);
-    await AppState.I.setUiSize(2);
-    addTearDown(() async {
-      await AppState.I.setBackground(0);
-      await AppState.I.setUiSize(0);
-    });
-    await _shot(t, phone, '15_accueil_noir_grand', null);
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'Téléphone accueil luxury', (t) async {
+    await withLook(theme('luxury').look);
+    await _shot(t, phone, '15_accueil_luxury', null);
   });
-  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV direct teinté', (t) async {
-    await AppState.I.setBackground(4);
-    addTearDown(() => AppState.I.setBackground(0));
-    await _shot(t, tv, '19_direct_teinte', const LiveScreen());
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV direct neon', (t) async {
+    await withLook(theme('neon').look);
+    await _shot(t, tv, '19_direct_neon', const LiveScreen());
+  });
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV accueil perso', (t) async {
+    await withLook(const Look(
+      navStyle: 3,
+      cardRadius: 0,
+      titleCaps: true,
+      posterScale: 0.85,
+      showBanner: false,
+      railOrder: ['newmovies', 'continue', 'top10', 'newepisodes', 'mychannels', 'recents', 'mylist', 'newseries', 'categories'],
+    ));
+    await _shot(t, tv, '21_accueil_perso', null);
   });
   testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV apparence rapide', (t) => _shot(t, tv, '20_apparence_rapide', null,
       before: () async {
         await t.tap(find.byIcon(Icons.palette_outlined).first);
         await t.pump(const Duration(milliseconds: 500));
       }));
-  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV direct prune', (t) async {
-    await AppState.I.setBackground(7);
-    addTearDown(() => AppState.I.setBackground(0));
-    await _shot(t, tv, '21_direct_prune', const LiveScreen());
-  });
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV centre de personnalisation', (t) => _shot(t, tv, '22_perso_centre', const LookCenterPage()));
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV perso thèmes', (t) => _shot(t, tv, '23_perso_themes', const LookCenterPage(),
+      before: () async {
+        await t.tap(find.text('Thèmes'));
+        await t.pump(const Duration(milliseconds: 600));
+      }));
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV perso couleurs', (t) => _shot(t, tv, '24_perso_couleurs', const LookCenterPage(),
+      before: () async {
+        await t.tap(find.text('Couleurs'));
+        await t.pump(const Duration(milliseconds: 600));
+      }));
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV perso une couleur', (t) => _shot(t, tv, '25_perso_couleur', const LookCenterPage(),
+      before: () async {
+        await t.tap(find.text('Couleurs'));
+        await t.pump(const Duration(milliseconds: 600));
+        await t.tap(find.text('Couleur principale'));
+        await t.pump(const Duration(milliseconds: 600));
+      }));
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'Téléphone perso cartes', (t) => _shot(t, phone, '16_perso_cartes', const LookCenterPage(),
+      before: () async {
+        await t.tap(find.text('Cartes et affiches'));
+        await t.pump(const Duration(milliseconds: 600));
+      }));
 }

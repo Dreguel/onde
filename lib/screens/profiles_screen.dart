@@ -343,13 +343,13 @@ class _ProfileDialogState extends State<_ProfileDialog> {
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
         title: const Text('Profil enfant'),
-        subtitle: const Text('Les catégories adultes sont toujours masquées', style: TextStyle(fontSize: 12, color: C.muted)),
+        subtitle: Text('Les catégories adultes sont toujours masquées', style: TextStyle(fontSize: 12, color: C.muted)),
         value: kids,
         onChanged: (v) => setState(() => kids = v),
       ),
     ];
     final looks = <Widget>[
-      const Text('Couleur', style: TextStyle(color: C.muted)),
+      Text('Couleur', style: TextStyle(color: C.muted)),
       const SizedBox(height: 8),
       Wrap(
         spacing: 9,
@@ -373,7 +373,7 @@ class _ProfileDialogState extends State<_ProfileDialog> {
         ],
       ),
       const SizedBox(height: 16),
-      const Text('Avatar', style: TextStyle(color: C.muted)),
+      Text('Avatar', style: TextStyle(color: C.muted)),
       const SizedBox(height: 8),
       Wrap(
         spacing: 8,
@@ -436,7 +436,7 @@ class _ProfileDialogState extends State<_ProfileDialog> {
         if (p != null && AppState.I.profiles.length > 1)
           TextButton(
             onPressed: () => Navigator.pop(context, _ProfileEdit('', 0, false, delete: true)),
-            child: const Text('Supprimer', style: TextStyle(color: C.danger)),
+            child: Text('Supprimer', style: TextStyle(color: C.danger)),
           ),
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annuler')),
         FilledButton(onPressed: _save, child: const Text('Enregistrer')),

@@ -219,7 +219,7 @@ class _LiveScreenState extends State<LiveScreen> {
                         ),
                         if (wide) ...[
                           const SizedBox(width: 12),
-                          const Text('Retour : tous les paquets', style: TextStyle(color: C.muted, fontSize: 12)),
+                          Text('Retour : tous les paquets', style: TextStyle(color: C.muted, fontSize: 12)),
                         ],
                       ],
                     ),
@@ -326,7 +326,7 @@ class _LiveScreenState extends State<LiveScreen> {
                   packs != null && packs.isNotEmpty
                       ? '${packs.length} paquet${packs.length > 1 ? 's' : ''} de chaînes'
                       : '${list.length} chaîne${list.length > 1 ? 's' : ''}  ·  appui long = favori',
-                  style: const TextStyle(color: C.muted, fontSize: 12)),
+                  style: TextStyle(color: C.muted, fontSize: 12)),
             ),
             Expanded(child: shown),
           ],
@@ -413,11 +413,11 @@ class _InfoPanelState extends State<_InfoPanel> {
                       onTap: () => AppState.I.toggleFav('live:${c.id}'),
                     ),
                     const SizedBox(height: 18),
-                    const Text('Programme', style: TextStyle(color: C.muted, fontWeight: FontWeight.w700)),
+                    Text('Programme', style: TextStyle(color: C.muted, fontWeight: FontWeight.w700)),
                     const SizedBox(height: 8),
                     if (loading) const LinearProgressIndicator(minHeight: 2),
                     if (!loading && epg.isEmpty)
-                      const Text('Pas de guide des programmes pour cette chaîne.', style: TextStyle(color: C.muted)),
+                      Text('Pas de guide des programmes pour cette chaîne.', style: TextStyle(color: C.muted)),
                     Expanded(
                       child: ListView(
                         children: [
@@ -450,7 +450,7 @@ class _InfoPanelState extends State<_InfoPanel> {
                                       Text(e.description,
                                           maxLines: 4,
                                           overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(color: C.muted, fontSize: 13)),
+                                          style: TextStyle(color: C.muted, fontSize: 13)),
                                     ],
                                   ],
                                 ],
@@ -519,11 +519,11 @@ class _PackRow extends StatelessWidget {
                     Text('$n chaîne${n > 1 ? 's' : ''}  ·  ${pack.countries.join(', ')}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: C.muted, fontSize: 13)),
+                        style: TextStyle(color: C.muted, fontSize: 13)),
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right_rounded, color: C.muted),
+              Icon(Icons.chevron_right_rounded, color: C.muted),
             ],
           ),
         ),
@@ -593,7 +593,7 @@ class _ChannelRow extends StatelessWidget {
                           Padding(
                             padding: const EdgeInsets.only(right: 8),
                             child: Text('${c.num}',
-                                style: const TextStyle(color: C.muted, fontWeight: FontWeight.w700, fontSize: 13)),
+                                style: TextStyle(color: C.muted, fontWeight: FontWeight.w700, fontSize: 13)),
                           ),
                         Expanded(
                           child: Text(c.name,

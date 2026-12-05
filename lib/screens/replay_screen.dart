@@ -45,7 +45,7 @@ class _ReplayScreenState extends State<ReplayScreen> {
         itemCount: chans.length + 1,
         itemBuilder: (_, i) {
           if (i == 0) {
-            return const Padding(
+            return Padding(
               padding: EdgeInsets.fromLTRB(8, 8, 8, 10),
               child: Text('Revois les programmes des derniers jours', style: TextStyle(color: C.muted)),
             );
@@ -56,7 +56,7 @@ class _ReplayScreenState extends State<ReplayScreen> {
             selected: false,
             onTap: () => Navigator.of(context).push(MaterialPageRoute(
               builder: (_) => Scaffold(
-                appBar: AppBar(title: Text(c.name), backgroundColor: C.bg),
+                appBar: AppBar(title: Text(c.name), backgroundColor: C.scaffold),
                 body: _Programs(key: ValueKey(c.id), channel: c),
               ),
             )),
@@ -130,7 +130,7 @@ class _ChannelTile extends StatelessWidget {
                   children: [
                     Text(channel.name,
                         maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
-                    Text('$days jour${days > 1 ? 's' : ''} de replay', style: const TextStyle(color: C.muted, fontSize: 12)),
+                    Text('$days jour${days > 1 ? 's' : ''} de replay', style: TextStyle(color: C.muted, fontSize: 12)),
                   ],
                 ),
               ),
@@ -269,7 +269,7 @@ class _ProgramsState extends State<_Programs> {
                                       children: [
                                         Text(fmtHour(e.start),
                                             style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-                                        Text(fmtHour(e.end), style: const TextStyle(color: C.muted, fontSize: 12)),
+                                        Text(fmtHour(e.end), style: TextStyle(color: C.muted, fontSize: 12)),
                                       ],
                                     ),
                                   ),
@@ -289,7 +289,7 @@ class _ProgramsState extends State<_Programs> {
                                             child: Text(e.description,
                                                 maxLines: 2,
                                                 overflow: TextOverflow.ellipsis,
-                                                style: const TextStyle(color: C.muted, fontSize: 12.5)),
+                                                style: TextStyle(color: C.muted, fontSize: 12.5)),
                                           ),
                                       ],
                                     ),
