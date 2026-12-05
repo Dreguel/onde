@@ -1220,6 +1220,22 @@ class _ColorPage extends StatelessWidget {
                     ),
                   ],
                 ),
+                for (final f in colorFamilies.entries) ...[
+                  _Group(f.key),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: [
+                      for (final v in f.value)
+                        Focusable(
+                          radius: 22,
+                          focusScale: 1.15,
+                          onTap: () => set(Color(v)),
+                          child: _Swatch(color: Color(v), size: 40, selected: (c.toARGB32() | 0xFF000000) == v),
+                        ),
+                    ],
+                  ),
+                ],
                 const _Group('Rouge · Vert · Bleu'),
                 for (final (label, shift) in [('Rouge', 16), ('Vert', 8), ('Bleu', 0)])
                   _StepRow(
@@ -1240,22 +1256,6 @@ class _ColorPage extends StatelessWidget {
                   format: (v) => '${(v * 100 / 255).round()} %',
                   onChanged: (v) => set(withCh(24, v.round())),
                 ),
-                for (final f in colorFamilies.entries) ...[
-                  _Group(f.key),
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 10,
-                    children: [
-                      for (final v in f.value)
-                        Focusable(
-                          radius: 22,
-                          focusScale: 1.15,
-                          onTap: () => set(Color(v)),
-                          child: _Swatch(color: Color(v), size: 40, selected: (c.toARGB32() | 0xFF000000) == v),
-                        ),
-                    ],
-                  ),
-                ],
               ],
             ),
           ),
