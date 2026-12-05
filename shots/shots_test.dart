@@ -310,8 +310,10 @@ void main() {
   testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV perso une couleur', (t) => _shot(t, tv, '25_perso_couleur', const LookCenterPage(),
       before: () async {
         await t.tap(find.text('Couleurs'));
-        await t.pump(const Duration(milliseconds: 600));
-        await t.tap(find.text('Couleur principale'));
+        for (var i = 0; i < 10; i++) {
+          await t.pump(const Duration(milliseconds: 100));
+        }
+        await t.tap(find.text('Couleur principale').first, warnIfMissed: false);
         await t.pump(const Duration(milliseconds: 600));
       }));
   testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'Téléphone perso cartes', (t) => _shot(t, phone, '16_perso_cartes', const LookCenterPage(),
