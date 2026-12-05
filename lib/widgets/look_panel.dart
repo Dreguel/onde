@@ -51,7 +51,7 @@ List<Widget> lookPickers(BuildContext context, {bool autofocus = true}) {
   return [
     const _Title('Thème'),
     SizedBox(
-      height: 150,
+      height: 134,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         clipBehavior: Clip.none,
