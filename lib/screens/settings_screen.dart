@@ -13,7 +13,7 @@ import '../core/tmdb.dart';
 import '../core/updater.dart';
 import '../player/tracks.dart';
 import '../widgets/common.dart';
-import 'look_center.dart';
+import '../widgets/look_panel.dart';
 import '../widgets/panels.dart';
 import '../widgets/pin_pad.dart';
 import 'profiles_screen.dart';
@@ -33,7 +33,7 @@ const _sections = [
   _Sec('lecture', 'Lecture', 'Épisode suivant, intro, langues, sous-titres', Icons.play_circle_rounded),
   _Sec('direct', 'Direct et zapping', 'Changer de chaîne, ordre des chaînes', Icons.live_tv_rounded),
   _Sec('accueil', "Écran d'accueil", 'Lignes affichées, animations, bandes-annonces', Icons.home_rounded),
-  _Sec('apparence', 'Apparence', 'Thèmes et personnalisation (par profil)', Icons.palette_rounded),
+  _Sec('apparence', 'Apparence', 'Thème, couleur, fond, taille (par profil)', Icons.palette_rounded),
   _Sec('contenu', 'Contenu et catégories', 'Catégories masquées, contenus adultes', Icons.category_rounded),
   _Sec('parental', 'Contrôle parental', 'Code PIN', Icons.shield_rounded),
   _Sec('sauvegarde', 'Sauvegarde', 'Garder ta progression (facultatif)', Icons.backup_rounded),
@@ -733,14 +733,7 @@ class _SectionBody extends StatelessWidget {
 
       case 'apparence':
         return [
-          _Row(
-            icon: Icons.auto_awesome_rounded,
-            title: "Changer l'apparence",
-            subtitle: 'Thème, couleur, formes, affiches, menu, effets… (et réglages détaillés)',
-            value: s.lookName,
-            chevron: true,
-            onTap: () => openLookCenter(context),
-          ),
+          ...lookPickers(context, autofocus: false),
           if (Native.canSwitchIcon) ...[const _Group("Icône de l'appli"), const _IconChooser()],
         ];
 
